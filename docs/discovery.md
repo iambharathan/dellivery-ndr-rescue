@@ -67,7 +67,7 @@ Most failures can be fixed. In the sample only 13% of customers refused the parc
 | Is the 31% counted against failed deliveries? | Ritu | We assume yes |
 | May we message at night? Half of the sample's attempts failed between 9 pm and 9 am | Legal | We follow the brief: 30 minutes, at any hour |
 | Does STOP cover the person or one parcel? The TMS stops one parcel at a time | Legal | The person: no more messages to that number |
-| 31% of customers have no language on file. How do we open? | Fatima | In English, offering Hindi and Tamil |
+| 31% of customers have no language on file. How do we open? | Fatima | In the usual language of their postal region (right for 90% of the others), and we say that all four work |
 
 ## Week 1
 

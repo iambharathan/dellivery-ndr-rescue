@@ -45,20 +45,18 @@ Loading all 1,970 open parcels took 110 seconds and stored each one once. A seco
 
 ## Delivery rules
 
-"The agent must" marks a rule for the conversation agent, which is built in the next phase. Everything else on this page is in the code now.
-
 | What we saw | What we do |
 | --- | --- |
-| ✔ Sundays give `SUNDAY`, other dates outside today to three days ahead give `BAD_DATE` | The agent must only offer dates the TMS accepts |
-| "Today, evening" is still accepted at 23:19 | The agent must not offer a slot that is already over |
-| ✔ A new address or a switch to prepaid books nothing. The parcel stays an open failed delivery | The agent must agree on a slot as well. Only then does a parcel count as rescued |
-| ✔ Pincodes: only 6 digits are valid, and real ones such as 560001 are not served | The agent must ask the pincode endpoint before it confirms an address |
+| ✔ Sundays give `SUNDAY`, other dates outside today to three days ahead give `BAD_DATE` | The agent only offers dates the TMS accepts, and explains why another one is not possible |
+| "Today, evening" is still accepted at 23:19 | The agent does not offer a slot that is already over |
+| ✔ A new address or a switch to prepaid books nothing. The parcel stays an open failed delivery | The agent agrees on a slot as well. Only then does a parcel count as rescued |
+| ✔ Pincodes: only 6 digits are valid, and real ones such as 560001 are not served | The agent asks the pincode endpoint before it confirms an address. It remembers the answer for a day |
 | ✔ A parcel marked for return keeps its old booking, and the TMS accepts a new one | We ignore the old booking and refuse a new one |
 | ✔ Opt-out is per parcel. A booking made earlier stays. Every later change gives `OPTED_OUT` | Changes to one parcel go out in the order they were agreed, so an opt-out never overtakes a booking |
 
 ## Only in the sandbox
 
-New test parcels (`POST /v1/sandbox/ndr`) all get the same phone number, address and courier remark, whatever the reason. If STOP blocked the phone number in test runs, one customer saying STOP would silence every other test. So in a test run the agent must apply STOP to that parcel only. For our own customers it must apply it to the phone number.
+New test parcels (`POST /v1/sandbox/ndr`) all get the same phone number, address and courier remark, whatever the reason. If STOP blocked the phone number in test runs, one customer saying STOP would silence every other test. So in a test run STOP covers that parcel only. For our own customers it will cover the phone number, before we send the first message on our own.
 
 ## Not tested
 
