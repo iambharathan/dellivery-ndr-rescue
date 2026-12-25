@@ -66,12 +66,12 @@ export class PgRateLimiter implements RateLimiter {
         and (w.window_index < excluded.window_index
              or (w.window_index = excluded.window_index and w.used < ${this.limit}))
       returning w.used`);
-    if (taken.length > 0) return 0;
+    if (taken.rows.length > 0) return 0;
 
-    const [row] = await this.db.execute<{ blocked_ms: number }>(sql`
+    const { rows } = await this.db.execute<{ blocked_ms: number }>(sql`
       select ceil(extract(epoch from (blocked_until - now())) * 1000)::int as blocked_ms
       from tms_rate_windows where tenant_id = ${this.tenantId}`);
-    const blockedMs = row?.blocked_ms ?? 0;
+    const blockedMs = rows[0]?.blocked_ms ?? 0;
     return blockedMs > 0 ? blockedMs : (window + 1) * this.windowMs - now;
   }
 }

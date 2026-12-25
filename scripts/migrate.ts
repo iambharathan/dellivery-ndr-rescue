@@ -1,4 +1,4 @@
-import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { connect } from "@/db/client";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";

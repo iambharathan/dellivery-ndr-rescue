@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import postgres from "postgres";
+import { Client } from "pg";
 import { onTestFinished } from "vitest";
 import { connect, type Db } from "@/db/client";
 import { shipments, timelineEvents, tmsCalls, tmsWrites, type Shipment } from "@/db/schema";
@@ -29,14 +29,15 @@ const NO_LIMIT = { windowMs: 60_000, interactive: 1_000_000, background: 1_000_0
 /** A private copy of the migrated database, removed when the test ends. */
 export async function createDatabase(): Promise<Db> {
   const name = `rescue_test_${randomUUID().slice(0, 8)}`;
-  const admin = postgres(TEST_ENV.DATABASE_URL, { max: 1, onnotice: () => {} });
-  await admin.unsafe(`create database "${name}" template "${TEMPLATE_DATABASE}"`);
+  const admin = new Client(TEST_ENV.DATABASE_URL);
+  await admin.connect();
+  await admin.query(`create database "${name}" template "${TEMPLATE_DATABASE}"`);
   const url = new URL(TEST_ENV.DATABASE_URL);
   url.pathname = `/${name}`;
   const { db, close } = connect(url.toString(), 10);
   onTestFinished(async () => {
     await close();
-    await admin.unsafe(`drop database if exists "${name}" with (force)`);
+    await admin.query(`drop database if exists "${name}" with (force)`);
     await admin.end();
   });
   return db;
@@ -67,8 +68,8 @@ export async function createWorld({ ndrs = 0, tms: tmsOptions, timing, limit = N
   const apiKey = tms.createTenant(ndrs);
   const tenant = await ensureTenant(db, { apiKey, kind: "own", name: "test" });
 
-  const client = (lane: Lane = "interactive") =>
-    tmsFor(db, tenant, lane, { baseUrl, timing: { ...FAST, ...timing }, limit });
+  const tmsSettings = { baseUrl, timing: { ...FAST, ...timing }, limit };
+  const client = (lane: Lane = "interactive") => tmsFor(db, tenant, lane, tmsSettings);
 
   return {
     db,
@@ -76,6 +77,7 @@ export async function createWorld({ ndrs = 0, tms: tmsOptions, timing, limit = N
     apiKey,
     tenant,
     baseUrl,
+    tmsSettings,
     client,
     deps: { db, tms: client(), backoff: { baseMs: 5, maxMs: 40 } },
 

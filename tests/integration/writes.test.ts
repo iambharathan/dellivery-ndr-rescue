@@ -181,7 +181,7 @@ describe("when the customer says yes twice, or changes their mind", () => {
       requestedBy: "a bug",
     });
 
-    await expect(cheat).rejects.toMatchObject({ cause: { constraint_name: "tms_writes_one_open_per_action" } });
+    await expect(cheat).rejects.toMatchObject({ cause: { constraint: "tms_writes_one_open_per_action" } });
   });
 });
 

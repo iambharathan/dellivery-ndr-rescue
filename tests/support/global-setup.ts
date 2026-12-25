@@ -1,23 +1,23 @@
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Client } from "pg";
 import { connect } from "@/db/client";
 import { TEMPLATE_DATABASE, TEST_ENV } from "./test-env";
 
 /** Builds a fresh, migrated database that every test copies. This also tests the migrations. */
 export default async function setup() {
-  const admin = postgres(TEST_ENV.DATABASE_URL, { max: 1, onnotice: () => {} });
+  const admin = new Client(TEST_ENV.DATABASE_URL);
   try {
-    await admin`select 1`;
+    await admin.connect();
   } catch (error) {
-    await admin.end();
     throw new Error("The tests need Postgres. Start it with: pnpm db:up", { cause: error });
   }
   // Copies left behind by a run that was killed.
-  const stale = await admin<{ datname: string }[]>`
-    select datname from pg_database where datname like 'rescue_test_%'`;
-  for (const { datname } of stale) await admin.unsafe(`drop database "${datname}" with (force)`);
+  const stale = await admin.query<{ datname: string }>(
+    "select datname from pg_database where datname like 'rescue_test_%'",
+  );
+  for (const { datname } of stale.rows) await admin.query(`drop database "${datname}" with (force)`);
 
-  await admin.unsafe(`create database "${TEMPLATE_DATABASE}"`);
+  await admin.query(`create database "${TEMPLATE_DATABASE}"`);
   await admin.end();
 
   const url = new URL(TEST_ENV.DATABASE_URL);
