@@ -1,6 +1,31 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/* One small palette for the whole console. Colour always means something: green is confirmed, amber
+   is waiting or uncertain, red needs a person. Orange is ours, and marks what can be clicked. */
+@theme {
+  --color-paper: #f6f6f3;
+  --color-card: #ffffff;
+  --color-ink: #1c1d20;
+  --color-muted: #63666e;
+  --color-line: #e3e3dd;
+  --color-brand: #c2410c;
+  --color-brand-soft: #fdeee6;
+  --color-good: #166534;
+  --color-good-soft: #e6f4ea;
+  --color-wait: #854d0e;
+  --color-wait-soft: #fbf1d3;
+  --color-bad: #b91c1c;
+  --color-bad-soft: #fbe6e6;
+  --color-calm: #52555c;
+  --color-calm-soft: #ededea;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }

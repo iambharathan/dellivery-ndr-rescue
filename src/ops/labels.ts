@@ -1,0 +1,101 @@
+import type { Reading, Say } from "@/agent/reading";
+import type { ChatStatus } from "@/agent/state";
+import type { tmsCalls } from "@/db/schema";
+
+/** Words and colours for people who do not read code. */
+
+export type Tone = "good" | "wait" | "bad" | "calm";
+
+export const CHAT_STATUS: Record<ChatStatus, { text: string; tone: Tone }> = {
+  open: { text: "Waiting for the customer", tone: "wait" },
+  resolved: { text: "Solved", tone: "good" },
+  needs_human: { text: "Needs a person", tone: "bad" },
+  closed: { text: "Ended politely", tone: "calm" },
+  opted_out: { text: "Opted out", tone: "calm" },
+  superseded: { text: "Replaced by a newer chat", tone: "calm" },
+};
+
+const REASONS: Record<string, string> = {
+  CUSTOMER_NOT_REACHABLE: "Customer not reachable",
+  ADDRESS_ISSUE: "Address problem",
+  COD_NOT_READY: "Cash not ready",
+  CUSTOMER_REFUSED: "Customer refused",
+  FUTURE_DELIVERY_REQUESTED: "Asked for a later day",
+};
+export const reasonText = (code: string): string => REASONS[code] ?? sentence(code);
+
+const PARCEL_STATUS: Record<string, string> = {
+  NDR: "Delivery failed",
+  REATTEMPT_SCHEDULED: "New delivery booked",
+  RTO_CONFIRMED: "Going back to the seller",
+};
+export const parcelStatusText = (code: string): string => PARCEL_STATUS[code] ?? sentence(code);
+
+export const LANGUAGE_NAMES = { en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil" } as const;
+
+/** "SOME_NEW_CODE" becomes "Some new code". */
+function sentence(code: string): string {
+  const words = code.toLowerCase().replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Enough to recognise a number on a list, not enough to misuse it. */
+export const maskPhone = (phone: string): string => `•••••• ${phone.slice(-4)}`;
+
+const HEARD: Record<Say, string> = {
+  opt_out: "STOP",
+  yes: "yes",
+  no: "no",
+  change: "wants something else",
+  deliver: "wants the parcel",
+  return: "wants to send it back",
+  pay_online: "wants to pay online",
+  pay_cash: "will pay cash",
+  no_cash: "has no cash",
+  discount: "asks for money off or back",
+  address_ok: "address is right",
+  address_wrong: "address is wrong",
+  received: "already has it",
+  human: "wants a person",
+  question: "asks about the order",
+  off_topic: "talks about something else",
+  abuse: "abusive",
+  thanks: "greeting or thanks",
+};
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** What the agent understood in a message, as short notes: "wants the parcel", "day: tomorrow". */
+export function heard({ says, day, slot, address, unread }: Reading): string[] {
+  const notes = says.map((say) => HEARD[say]);
+  if (day?.kind === "in_days") notes.push(`day: ${["today", "tomorrow"][day.days] ?? `in ${day.days} days`}`);
+  if (day?.kind === "weekday") notes.push(`day: ${WEEKDAYS[day.weekday]}`);
+  if (day?.kind === "date") notes.push(`day: ${day.month ? `${day.day}/${day.month}` : `the ${day.day}.`}`);
+  if (day?.kind === "later") notes.push("day: later than we can book");
+  if (slot) notes.push(`time: ${slot === "any" ? "any" : slot}`);
+  for (const [part, value] of Object.entries(address ?? {})) {
+    if (value) notes.push(`${part === "line1" ? "address" : part}: ${value}`);
+  }
+  if (unread.length > 0) notes.push(`not understood: ${unread.join(" ")}`);
+  return notes;
+}
+
+type Call = typeof tmsCalls.$inferSelect;
+
+/** One HTTP call to the TMS in plain words. Lost replies are the interesting ones. */
+export function callText({ outcome, httpStatus, detail, replayed, latencyMs, waitedMs }: Call): { text: string; tone: Tone } {
+  const took = `${(latencyMs / 1000).toFixed(1)} s`;
+  const waited = waitedMs > 1_000 ? `, after waiting ${Math.round(waitedMs / 1000)} s for the rate limit` : "";
+  switch (outcome) {
+    case "ok":
+      if (replayed) return { text: `already done before, not done twice (${took}${waited})`, tone: "good" };
+      return { text: `OK (${took}${waited})`, tone: "good" };
+    case "rejected":
+      return { text: `refused: ${detail} (${took}${waited})`, tone: "bad" };
+    case "rate_limited":
+      return { text: "too many calls this minute, trying again later", tone: "wait" };
+    case "no_answer": {
+      const why = httpStatus === null ? `no reply, gave up after ${took}` : `error ${httpStatus} after ${took}`;
+      return { text: `${why}${waited}. It may or may not have worked`, tone: "wait" };
+    }
+  }
+}
