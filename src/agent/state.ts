@@ -1,0 +1,93 @@
+import { z } from "zod";
+import { SLOTS, writeIntent } from "@/tms/types";
+
+/**
+ * What the agent remembers between two messages. Stored as JSON with the conversation.
+ *
+ * The most important part is `question`. It holds the exact changes that a plain "yes" will make in
+ * the TMS, and the text of our question is written from the same data (see messages.ts). So what the
+ * customer read and what gets booked can never differ.
+ */
+
+/** What an address can lack. Also the question we ask to get it. */
+export const ADDRESS_PARTS = ["address", "house", "landmark", "pincode"] as const;
+export type AddressPart = (typeof ADDRESS_PARTS)[number];
+
+const question = z.discriminatedUnion("ask", [
+  z.object({
+    ask: z.literal("yes_no"),
+    /** The changes a plain "yes" makes, in the order they are sent. */
+    offer: z.array(writeIntent).min(1),
+    /** True for our own suggestion, false when we read the customer's own wish back to them. */
+    ours: z.boolean(),
+    /** We asked "deliver it, or send it back?". Then "no" means the second one. */
+    orReturn: z.boolean().default(false),
+    /** Show the address we have too: the courier could not find it, and the customer has not corrected it. */
+    showAddress: z.boolean().default(false),
+  }),
+  z.object({ ask: z.enum([...ADDRESS_PARTS, "day", "change"]) }),
+]);
+export type Question = z.infer<typeof question>;
+export type YesNoQuestion = Extract<Question, { ask: "yes_no" }>;
+
+export const agentState = z.object({
+  /** What the customer has told us and we have not booked yet. Our own suggestions are never in here. */
+  draft: z.object({
+    date: z.iso.date().optional(),
+    slot: z.enum(SLOTS).optional(),
+    prepaid: z.literal(true).optional(),
+    address: z
+      .object({
+        line1: z.string().optional(),
+        /** Null: we asked, and there is none. */
+        landmark: z.string().nullable().optional(),
+        city: z.string().optional(),
+        pincode: z.string().optional(),
+      })
+      .optional(),
+  }),
+  /** The part of the address that is wrong or missing, until it is fixed. */
+  addressIssue: z.enum(ADDRESS_PARTS).nullable(),
+  /** The customer said so themselves. Otherwise only the courier did. */
+  addressWrong: z.boolean(),
+  /** How often we have asked for the address. */
+  addressAsks: z.number().int(),
+  question: question.nullable(),
+  /** Messages in a row that we did not understand. */
+  stuck: z.number().int(),
+});
+export type AgentState = z.infer<typeof agentState>;
+
+/**
+ * open         we are waiting for the customer
+ * resolved     the TMS confirmed a re-attempt or a return
+ * needs_human  a person must look. The agent still helps with clear requests until one takes over
+ * closed       ended politely after abuse. A real request opens it again
+ * opted_out    the customer said STOP: we never write again
+ * superseded   a newer conversation about the same parcel replaced this one
+ */
+export const CHAT_STATUSES = ["open", "resolved", "needs_human", "closed", "opted_out", "superseded"] as const;
+export type ChatStatus = (typeof CHAT_STATUSES)[number];
+
+/** Everything the agent may say about a parcel comes from here, and nothing else. */
+export interface Facts {
+  awb: string;
+  customerName: string;
+  brand: string;
+  items: string[];
+  amount: number;
+  isCod: boolean;
+  paymentLink: string | null;
+  address: { line1: string; landmark: string | null; city: string; pincode: string };
+  /** The booking the TMS has confirmed. */
+  booked: { date: string; slot: (typeof SLOTS)[number] } | null;
+  isReturning: boolean;
+  reasonCode: string;
+  courierRemark: string;
+  failedAt: Date;
+}
+
+/** The part of the address we have just asked for, so that "Hanuman temple" is read as a landmark. */
+export function askedPart(question: Question | null): AddressPart | null {
+  return ADDRESS_PARTS.find((part) => part === question?.ask) ?? null;
+}

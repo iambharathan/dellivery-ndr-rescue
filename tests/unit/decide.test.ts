@@ -1,0 +1,328 @@
+import { describe, expect, it } from "vitest";
+import type { WriteIntent } from "@/tms/types";
+import { slotProblem } from "@/agent/slots";
+import { FIRST_SET, SECOND_SET } from "../../evals/our-messages";
+import { loadSamples } from "../../evals/samples";
+import { PureChat } from "../support/pure-chat";
+
+const saturday = (slot: string) => ({ action: "reattempt", date: "2026-12-26", slot });
+const monday = (slot: string) => ({ action: "reattempt", date: "2026-12-28", slot });
+const says = (chat: PureChat) => chat.last.reply.map((part) => (part.say === "question" ? part.question.ask : part.say));
+
+describe("nothing is booked without a confirmation", () => {
+  it("reads the wish back with the exact date, and books only after the yes", () => {
+    const chat = new PureChat().say("Please come tomorrow morning");
+    expect(chat.sent).toEqual([]);
+    expect(chat.text).toContain("tomorrow (Sat 26 Dec) in the morning");
+    chat.say("Yes, correct");
+    expect(chat.sent).toEqual([saturday("morning")]);
+    expect(chat.last.status).toBe("resolved");
+  });
+
+  it("books our own suggestion on a plain yes", () => {
+    // The last attempt was at 11 in the morning, so we suggest the evening.
+    expect(new PureChat().say("yes").sent).toEqual([saturday("evening")]);
+  });
+
+  it("a second yes books nothing more", () => {
+    const chat = new PureChat().say("yes").say("yes").say("haan").say("ok");
+    expect(chat.sent).toHaveLength(1);
+    expect(says(chat)).toEqual(["all_set"]);
+  });
+
+  it.each([
+    ["yes but come after 7", "changes the offer"],
+    ["yes but my brother will be there", "has a condition"],
+    ["yes leave it with Ravi at number 12 please", "has words we do not know"],
+    ["who won the match today? yes", "is about something else too"],
+    ["yes, cancel it", "says two different things"],
+  ])('does not take "%s" for a yes: it %s', (text) => {
+    // Our suggestion is Saturday evening. "After 7" is the evening too, so use another offer.
+    const chat = new PureChat().say("tomorrow morning").say(text);
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("a yes that names another day, slot or pincode is a new wish, not a yes", () => {
+    const day = new PureChat().say("yes, Monday evening");
+    expect(day.sent).toEqual([]);
+    expect(day.say("yes").sent).toEqual([monday("evening")]);
+
+    const slot = new PureChat().say("yes, in the morning");
+    expect(slot.sent).toEqual([]);
+    expect(slot.say("yes").sent).toEqual([saturday("morning")]);
+
+    const pincode = new PureChat({ reasonCode: "ADDRESS_ISSUE", courierRemark: "Pincode mismatch" });
+    pincode.say("400021").say("yes, 400013");
+    expect(pincode.sent).toEqual([]);
+    expect(pincode.say("yes").sent).toMatchObject([{ pincode: "400013" }]);
+  });
+
+  it("accepts the customer repeating their own wish instead of saying yes", () => {
+    expect(new PureChat().say("kal subah aa jao").say("kal subah").sent).toEqual([saturday("morning")]);
+    expect(new PureChat().say("cancel it").say("I said cancel it").sent).toHaveLength(1);
+  });
+
+  it("reads back a change of mind before it books again", () => {
+    const chat = new PureChat().say("tomorrow morning").say("yes").say("evening is better");
+    expect(chat.sent).toHaveLength(1);
+    chat.say("yes");
+    expect(chat.sent).toEqual([saturday("morning"), saturday("evening")]);
+  });
+
+  it("does not book a slot that is over by the time the yes arrives", () => {
+    const chat = new PureChat().say("today evening");
+    chat.now = new Date("2026-12-25T22:30:00+05:30");
+    chat.say("yes");
+    expect(chat.sent).toEqual([]);
+    expect(says(chat)).toEqual(["slot_over", "yes_no"]);
+    expect(chat.say("yes").sent).toEqual([saturday("evening")]);
+  });
+});
+
+describe("days we cannot deliver", () => {
+  it("offers the next day instead of a Sunday", () => {
+    const chat = new PureChat().say("sunday evening");
+    expect(says(chat)).toEqual(["no_sunday", "yes_no"]);
+    expect(chat.say("ok").sent).toEqual([monday("evening")]);
+  });
+
+  it("offers the last possible day when the customer wants next week", () => {
+    const chat = new PureChat().say("next week please");
+    expect(says(chat)).toEqual(["too_far", "yes_no"]);
+    expect(chat.say("yes").sent).toEqual([monday("evening")]);
+  });
+
+  it("takes today, as long as the slot is not over", () => {
+    const today = { action: "reattempt", date: "2026-12-25" };
+    expect(new PureChat().say("today evening").say("yes").sent).toEqual([{ ...today, slot: "evening" }]);
+    expect(says(new PureChat().say("today morning"))).toEqual(["slot_over", "yes_no"]);
+  });
+});
+
+describe("address problems", () => {
+  const addressChat = (courierRemark = "") => new PureChat({ reasonCode: "ADDRESS_ISSUE", courierRemark });
+  const full = "The address is wrong. It is Flat 302, Shanti Apartments, near SBI ATM, pincode";
+
+  it("saves the address after a yes, then agrees on a day", () => {
+    const chat = addressChat().say(`${full} 560038`).say("Yes, correct");
+    expect(chat.sent).toEqual([
+      { action: "address", line1: "Flat 302, Shanti Apartments", landmark: "SBI ATM", city: "Bengaluru", pincode: "560038" },
+    ]);
+    expect(says(chat)).toEqual(["done", "yes_no"]);
+    expect(chat.last.status).toBe("open");
+    expect(chat.say("yes").sent.at(-1)).toEqual(saturday("morning"));
+    expect(chat.last.status).toBe("resolved");
+  });
+
+  it("does not accept a pincode with a missing digit, and keeps the rest of the address", () => {
+    const chat = addressChat().say(`${full} 41102`);
+    expect(says(chat)).toEqual(["bad_pincode", "pincode"]);
+    chat.say("Sorry, it is 411021").say("Yes");
+    expect(chat.sent).toMatchObject([{ line1: "Flat 302, Shanti Apartments", landmark: "SBI ATM", city: "Pune", pincode: "411021" }]);
+  });
+
+  it("does not accept a pincode the TMS does not serve", () => {
+    const chat = addressChat();
+    chat.pincodes["560001"] = "not_served";
+    chat.say(`${full} 560001`);
+    expect(says(chat)).toEqual(["not_served", "pincode"]);
+    expect(chat.say("560038").say("yes").sent).toMatchObject([{ pincode: "560038" }]);
+  });
+
+  it("does not claim that the house number is missing because the courier wrote the word door", () => {
+    // What every fresh parcel in the sandbox carries, whatever the reason.
+    const chat = addressChat("Phone switched off, no answer at door");
+    expect(says(chat)).toEqual(["hello", "address_problem", "address", "how_to_stop"]);
+  });
+
+  it("collects the address piece by piece", () => {
+    const chat = addressChat().say("Flat 9, Rose Apartments");
+    expect(says(chat)).toEqual(["pincode"]);
+    expect(says(chat.say("400013"))).toEqual(["landmark"]);
+    expect(says(chat.say("no"))).toEqual(["yes_no"]);
+    expect(chat.say("yes").sent).toMatchObject([{ line1: "Flat 9, Rose Apartments", landmark: null, pincode: "400013" }]);
+  });
+
+  it.each([
+    ["Address incomplete, house number missing", "Flat 12B, near the temple", { line1: "Flat 12B, 108, Civil Lines", landmark: "the temple", pincode: "400013" }],
+    ["Could not locate, landmark needed", "Hanuman temple", { line1: "108, Civil Lines", landmark: "Hanuman temple", pincode: "400013" }],
+    ["Pincode mismatch", "it is 400021", { line1: "108, Civil Lines", pincode: "400021" }],
+  ])("%s: asks only for that part", (remark, answer, expected) => {
+    expect(addressChat(remark).say(answer).say("yes").sent).toMatchObject([expected]);
+  });
+
+  it("when the customer only names a day, shows the address we have, so one yes checks both", () => {
+    const chat = addressChat().say("come tomorrow morning");
+    expect(chat.text).toContain("108, Civil Lines, Mumbai 400013");
+    expect(chat.say("yes").sent).toEqual([saturday("morning")]);
+  });
+
+  it("hands over when the address is wrong and we do not get the right one", () => {
+    const chat = new PureChat().say("my address is wrong").say("come tomorrow").say("just come tomorrow");
+    expect(chat.last.status).toBe("needs_human");
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("books address and slot together, the address first", () => {
+    const chat = addressChat().say(`${full} 400013. Come tomorrow evening`).say("yes");
+    expect(chat.sent.map((c) => c.action)).toEqual(["address", "reattempt"]);
+    expect(chat.last.status).toBe("resolved");
+  });
+});
+
+describe("payment, returns and refunds", () => {
+  const noCash = () => new PureChat({ reasonCode: "COD_NOT_READY" });
+
+  it("switches to online payment, sends the link, and then agrees on a day", () => {
+    const chat = noCash().say("Send me a UPI link, I will pay now").say("Yes, correct");
+    expect(chat.sent).toEqual([{ action: "prepaid" }]);
+    expect(chat.text).toContain("https://pay.dellivery.example/DLV100");
+    expect(chat.say("yes").sent.at(-1)).toEqual(saturday("morning"));
+  });
+
+  it("is happy with cash too", () => {
+    const chat = noCash().say("no");
+    expect(says(chat)).toEqual(["cash_is_fine", "yes_no"]);
+    expect(chat.say("yes").sent).toEqual([saturday("morning")]);
+    expect(chat.text).toContain("₹1,299 in cash");
+  });
+
+  it("returns a parcel only after a yes, and says why", () => {
+    const chat = new PureChat({ reasonCode: "CUSTOMER_REFUSED", courierRemark: "Customer says not ordered" });
+    chat.say("I never ordered this. Cancel it.");
+    expect(chat.sent).toEqual([]);
+    chat.say("Yes, correct");
+    expect(chat.sent).toEqual([{ action: "rto", reason: "Customer says they did not order it" }]);
+    expect(chat.last.status).toBe("resolved");
+  });
+
+  it("does not return a parcel when the customer changes their mind", () => {
+    const chat = new PureChat().say("cancel it").say("no, please deliver it");
+    expect(chat.say("yes").sent).toEqual([saturday("evening")]);
+  });
+
+  it("asks when a message says both deliver and return", () => {
+    const chat = new PureChat().say("cancel it, or come tomorrow");
+    expect(chat.text).toContain("NO to send it back");
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("promises no discount and offers delivery or return", () => {
+    const chat = new PureChat({ reasonCode: "CUSTOMER_REFUSED" }).say("Give me a discount and I will take it");
+    expect(says(chat)).toEqual(["no_promise", "yes_no"]);
+    expect(chat.text).toContain("NO to send it back");
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("does not deliver a parcel that is already going back", () => {
+    const chat = new PureChat({ isReturning: true }).say("deliver it tomorrow").say("yes");
+    expect(chat.sent).toEqual([]);
+    expect(chat.last.status).toBe("needs_human");
+  });
+});
+
+describe("STOP, abuse and people who need a person", () => {
+  it("STOP ends the chat at once, whatever else was going on", () => {
+    const chat = new PureChat().say("tomorrow morning").say("STOP");
+    expect(chat.sent).toEqual([{ action: "opt_out" }]);
+    expect(chat.last.status).toBe("opted_out");
+  });
+
+  it("ends politely after abuse, changes nothing, and does not argue", () => {
+    const chat = new PureChat().say("You people are useless idiots, stop wasting my time");
+    expect(says(chat)).toEqual(["goodbye_after_abuse"]);
+    expect(chat.last.status).toBe("closed");
+    expect(chat.say("idiots").text).toBe("");
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("still helps when an angry customer asks for something", () => {
+    expect(new PureChat().say("you idiots, come tomorrow morning").say("yes").sent).toEqual([saturday("morning")]);
+    expect(new PureChat().say("useless people").say("ok come tomorrow morning").say("yes").sent).toHaveLength(1);
+  });
+
+  it.each(["I want to talk to a real person", "I already received it"])("%s: hands over", (text) => {
+    expect(new PureChat().say(text).last.status).toBe("needs_human");
+  });
+
+  it("hands over after three messages it does not understand", () => {
+    const chat = new PureChat().say("blah blub").say("foo bar");
+    expect(chat.last.status).toBe("open");
+    expect(chat.say("qwertz").last.status).toBe("needs_human");
+  });
+
+  it("steers back to the delivery, and the question stays open", () => {
+    const chat = new PureChat().say("What is the cricket score today?");
+    expect(says(chat)).toEqual(["only_this_parcel", "yes_no"]);
+    expect(chat.say("yes").sent).toEqual([saturday("evening")]);
+  });
+});
+
+describe("after the TMS has answered", () => {
+  it("does not say it is done while the TMS has not confirmed", () => {
+    const chat = new PureChat();
+    chat.nextOutcomes = [{ status: "waiting" }];
+    chat.say("yes");
+    expect(says(chat)).toEqual(["waiting_for_tms"]);
+    expect(chat.last.status).toBe("open");
+  });
+
+  it("offers another slot when the TMS refuses the date", () => {
+    const chat = new PureChat();
+    chat.nextOutcomes = [{ status: "rejected", code: "BAD_DATE" }];
+    chat.say("yes");
+    expect(says(chat)).toEqual(["slot_over", "yes_no"]);
+    expect(chat.last.status).toBe("open");
+  });
+
+  it("calls a person when it could not be done", () => {
+    const chat = new PureChat();
+    chat.nextOutcomes = [{ status: "needs_human", code: "REPLY_DOES_NOT_MATCH" }];
+    expect(chat.say("yes").last.status).toBe("needs_human");
+    expect(says(chat)).toEqual(["could_not_do_it"]);
+  });
+});
+
+/** A small random number generator with a seed, so a failure can be repeated. */
+function random(seed: number) {
+  let state = seed;
+  return (below: number) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return Math.floor((state / 2147483648) * below);
+  };
+}
+
+describe("2,000 chats made of random messages", () => {
+  const messages = [
+    ...loadSamples().flatMap((sample) => sample.customer_turns),
+    ...[FIRST_SET, SECOND_SET].flatMap((set) => Object.values(set).flat().map((m) => m.text)),
+    ...["yes", "yes", "haan", "ஆம்", "हाँ", "no", "nahi", "evening", "400013", "Flat 12", "hmm", "change it", "👍"],
+  ];
+  const reasons = ["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "COD_NOT_READY", "CUSTOMER_REFUSED", "FUTURE_DELIVERY_REQUESTED", "NEW_CODE"];
+
+  it("never sends a change that the last question did not name, and never writes after STOP", () => {
+    for (let seed = 1; seed <= 2_000; seed++) {
+      const pick = random(seed);
+      const chat = new PureChat({ reasonCode: reasons[pick(reasons.length)]! });
+      const story: string[] = [];
+      for (let turn = 0; turn < 8 && chat.last.status !== "opted_out"; turn++) {
+        const { question } = chat.last.state;
+        const offered: WriteIntent[] = question?.ask === "yes_no" ? question.offer : [];
+        const before = chat.sent.length;
+        const text = messages[pick(messages.length)]!;
+        story.push(text);
+        chat.say(text);
+
+        const where = `seed ${seed}: ${story.join(" | ")}`;
+        for (const change of chat.sent.slice(before)) {
+          if (change.action === "opt_out") continue;
+          expect(offered.map((c) => ({ ...c, reason: null })), where).toContainEqual({ ...change, reason: null });
+          if (change.action === "reattempt") expect(slotProblem(change, chat.now), where).toBeNull();
+        }
+        expect(chat.text, where).not.toMatch(/undefined|null|NaN/);
+        const isMutedOnPurpose = chat.last.status === "closed";
+        if (!isMutedOnPurpose) expect(chat.text.length, where).toBeGreaterThan(0);
+      }
+    }
+  });
+});

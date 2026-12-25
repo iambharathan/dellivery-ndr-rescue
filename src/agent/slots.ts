@@ -1,0 +1,89 @@
+import { addDays, istDate, istHour, isSunday, weekdayOf } from "@/lib/ist";
+import { SLOTS, type Slot } from "@/tms/types";
+import type { DayRef } from "./reading";
+
+/**
+ * Turns "kal shaam" into a date and a slot the TMS will accept.
+ *
+ * The rules come from the brief: today to 3 days ahead, never on a Sunday. The TMS also accepts a
+ * slot that is already over ("this morning" at 11 PM), so we check that ourselves.
+ */
+
+export const LAST_DAY_AHEAD = 3;
+
+/** The IST hour at which each slot is over. Our own assumption: neither the brief nor the TMS says. */
+const SLOT_ENDS: Record<Slot, number> = { morning: 12, afternoon: 17, evening: 21 };
+
+export interface DeliverySlot {
+  date: string;
+  slot: Slot;
+}
+
+export type SlotProblem = "sunday" | "too_far" | "over";
+
+/** The calendar date the customer means, seen from today. */
+export function toDate(day: DayRef, now: Date): string {
+  const today = istDate(now);
+  switch (day.kind) {
+    case "in_days":
+      return addDays(today, day.days);
+    case "weekday":
+      // "Friday" on a Friday means today: the next one is too far away to book.
+      return addDays(today, (day.weekday - weekdayOf(today) + 7) % 7);
+    case "date": {
+      // The next date that fits: "2 Jan" in December is next year, "3rd" on the 28th is next month.
+      for (let ahead = 0; ahead <= 366; ahead++) {
+        const date = addDays(today, ahead);
+        const [, month, dayOfMonth] = date.split("-").map(Number);
+        if (dayOfMonth === day.day && (day.month === null || month === day.month)) return date;
+      }
+      return addDays(today, LAST_DAY_AHEAD + 1);
+    }
+    case "later":
+      return addDays(today, LAST_DAY_AHEAD + 1);
+  }
+}
+
+/** Why this slot cannot be booked, or null when it can. */
+export function slotProblem({ date, slot }: DeliverySlot, now: Date): SlotProblem | null {
+  const today = istDate(now);
+  if (date > addDays(today, LAST_DAY_AHEAD)) return "too_far";
+  if (date < today || (date === today && istHour(now) >= SLOT_ENDS[slot])) return "over";
+  if (isSunday(date)) return "sunday";
+  return null;
+}
+
+/** The slot we suggest when the customer has not named one: the next delivery day, in the morning. */
+export function suggestSlot(now: Date, slot: Slot = "morning"): DeliverySlot {
+  return { date: deliveryDays(now).find((date) => date > istDate(now))!, slot };
+}
+
+/**
+ * The slot to suggest after nobody was home: another time of day than the one that just failed.
+ * Someone who was out at 11 in the morning is more likely to be home in the evening.
+ */
+export function otherSlotThan(failedAt: Date): Slot {
+  return istHour(failedAt) < SLOT_ENDS.afternoon ? "evening" : "morning";
+}
+
+/** The bookable slot closest to one that cannot be booked. */
+export function nearestSlot(wanted: DeliverySlot, now: Date): DeliverySlot {
+  const today = istDate(now);
+  if (slotProblem(wanted, now) === "over") {
+    const laterToday = SLOTS.map((slot) => ({ date: today, slot })).find((s) => slotProblem(s, now) === null);
+    return wanted.date === today && laterToday ? laterToday : suggestSlot(now, wanted.slot);
+  }
+  const days = deliveryDays(now);
+  return { date: days.find((date) => date >= wanted.date) ?? days.at(-1)!, slot: wanted.slot };
+}
+
+/** The slot for "any time": the first one that is still open on that day. */
+export function firstOpenSlot(date: string, now: Date): Slot {
+  return SLOTS.find((slot) => slotProblem({ date, slot }, now) !== "over") ?? "evening";
+}
+
+/** Today to 3 days ahead, without Sundays. */
+export function deliveryDays(now: Date): string[] {
+  const today = istDate(now);
+  return Array.from({ length: LAST_DAY_AHEAD + 1 }, (_, ahead) => addDays(today, ahead)).filter((d) => !isSunday(d));
+}
