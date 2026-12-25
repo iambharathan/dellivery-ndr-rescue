@@ -1,0 +1,48 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rescues failed cash-on-delivery deliveries over chat and writes the outcome back to the TMS.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:live": "TMS_CONTRACT=live node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/contract",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "db:up": "docker compose up -d --wait db",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
+    "tms:fake": "tsx fake-tms/cli.ts",
+    "tms:sync": "tsx --env-file=.env.local scripts/sync-feed.ts",
+    "tms:soak": "tsx --env-file=.env.local scripts/soak-tms.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "next": "16.5.3",
+    "postgres": "^3.4.11",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

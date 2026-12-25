@@ -1,0 +1,32 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+
+/**
+ * Evaluators and brands send us their TMS key once, and later messages need it again.
+ * So we store it, but only encrypted (AES-256-GCM), plus a hash to look it up by.
+ */
+
+export function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+export function encrypt(plain: string, keyBase64: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(keyBase64, "base64"), iv);
+  const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  return ["v1", iv, cipher.getAuthTag(), body]
+    .map((part) => (typeof part === "string" ? part : part.toString("base64url")))
+    .join(".");
+}
+
+export function decrypt(sealed: string, keyBase64: string): string {
+  const [version, iv, tag, body] = sealed.split(".");
+  if (version !== "v1" || !iv || !tag || !body) throw new Error("Unknown encrypted value format");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    Buffer.from(keyBase64, "base64"),
+    Buffer.from(iv, "base64url"),
+  );
+  // GCM checks this tag, so a changed or truncated value fails instead of decrypting to rubbish.
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return decipher.update(Buffer.from(body, "base64url"), undefined, "utf8") + decipher.final("utf8");
+}
