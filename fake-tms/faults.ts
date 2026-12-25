@@ -52,6 +52,8 @@ export class FaultPlan {
       return planned.fault;
     }
     if (!this.chaos || (this.chaos.onlyWrites && method !== "POST")) return null;
+    // Creating test parcels is not what we test.
+    if (path.startsWith("/v1/sandbox")) return null;
     let roll = this.chaos.random();
     for (const [fault, rate] of Object.entries(this.chaos.rates)) {
       if (roll < rate) return fault as Fault;

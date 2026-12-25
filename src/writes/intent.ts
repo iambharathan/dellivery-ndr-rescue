@@ -54,6 +54,23 @@ export function savedParcel(s: Shipment): Omit<ParcelState, "awb" | "timeline"> 
   };
 }
 
+/** The other way round: the parcel as the TMS just told us, as columns of our copy. */
+export function parcelColumns(parcel: ParcelState) {
+  return {
+    status: parcel.status,
+    nextAttemptDate: parcel.nextAttempt?.date ?? null,
+    nextAttemptSlot: parcel.nextAttempt?.slot ?? null,
+    addressLine1: parcel.address.line1,
+    landmark: parcel.address.landmark,
+    city: parcel.address.city,
+    pincode: parcel.address.pincode,
+    paymentMode: parcel.paymentMode,
+    paymentLink: parcel.paymentLink,
+    optedOut: parcel.optedOut,
+    updatedAt: new Date(),
+  };
+}
+
 /**
  * The key names one exact change to one parcel, for example
  * `DLV123:reattempt:2:9f86d081884c7d65`.

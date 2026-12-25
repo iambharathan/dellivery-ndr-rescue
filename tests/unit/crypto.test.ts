@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { decrypt, encrypt } from "@/lib/crypto";
+import { decrypt, encrypt, sameSecret } from "@/lib/crypto";
 
 const key = randomBytes(32).toString("base64");
 
@@ -20,4 +20,10 @@ describe("stored TMS keys", () => {
     expect(() => decrypt(parts.join("."), key)).toThrow();
     expect(() => decrypt("plain text", key)).toThrow("Unknown encrypted value format");
   });
+});
+
+it("compares secrets, also when their lengths differ", () => {
+  expect(sameSecret("Bearer abc", "Bearer abc")).toBe(true);
+  expect(sameSecret("Bearer abd", "Bearer abc")).toBe(false);
+  expect(sameSecret("", "Bearer abc")).toBe(false);
 });

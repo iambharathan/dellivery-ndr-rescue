@@ -14,6 +14,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Language } from "@/agent/language";
+import type { AgentState, ChatStatus } from "@/agent/state";
+import type { WriteIntent } from "@/tms/types";
 
 /**
  * The database tables.
@@ -188,7 +191,7 @@ export const tmsCalls = pgTable(
     waitedMs: integer("waited_ms").notNull(),
     at: at("at").notNull().defaultNow(),
   },
-  (t) => [index("tms_calls_tenant_at").on(t.tenantId, t.at)],
+  (t) => [index("tms_calls_tenant_at").on(t.tenantId, t.at), index("tms_calls_parcel").on(t.tenantId, t.awb)],
 ).enableRLS();
 
 /** Everything that happened to a parcel, in order. Rows are only ever added. */
@@ -209,7 +212,81 @@ export const timelineEvents = pgTable(
   (t) => [index("timeline_events_shipment").on(t.shipmentId, t.id)],
 ).enableRLS();
 
+/** Changes the customer has agreed to, until we have told them how it went. */
+export interface Accepted {
+  changes: { intent: WriteIntent; writeId: string | null; refused: string | null }[];
+  /** We already said "not confirmed yet". Do not say it again. */
+  toldToWait: boolean;
+}
+
+/** One chat about one failed delivery. */
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    shipmentId: uuid("shipment_id")
+      .notNull()
+      .references(() => shipments.id, { onDelete: "cascade" }),
+    ndrEventId: uuid("ndr_event_id")
+      .notNull()
+      .references(() => ndrEvents.id, { onDelete: "cascade" }),
+    /** `web` is our own chat page. `eval` chats are test runs over the API. */
+    channel: text("channel", { enum: ["web", "eval"] }).notNull(),
+    status: text("status").$type<ChatStatus>().notNull(),
+    language: text("language").$type<Language>().notNull(),
+    /** What the agent remembers, see src/agent/state.ts. */
+    state: jsonb("state").$type<AgentState>().notNull(),
+    accepted: jsonb("accepted").$type<Accepted>(),
+    /** One message at a time. Two quick messages are answered one after the other. */
+    leaseToken: uuid("lease_token"),
+    leaseUntil: at("lease_until"),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+    resolvedAt: at("resolved_at"),
+  },
+  (t) => [
+    // A new chat about a parcel replaces the old one. The database allows only one that is live.
+    uniqueIndex("conversations_one_per_shipment").on(t.shipmentId).where(sql`status <> 'superseded'`),
+    index("conversations_tenant_updated").on(t.tenantId, t.updatedAt),
+  ],
+).enableRLS();
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tenantId: tenantId(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    sender: text("sender", { enum: ["customer", "agent", "ops"] }).notNull(),
+    text: text("text").notNull(),
+    /** Why: what the agent understood, and which rule chose the reply. */
+    trace: jsonb("trace").$type<Record<string, unknown>>(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("messages_conversation").on(t.conversationId, t.id)],
+).enableRLS();
+
+/** What the TMS said about a pincode. It is asked again after a day. */
+export const pincodes = pgTable("pincodes", {
+  pincode: text("pincode").primaryKey(),
+  serviceable: boolean("serviceable").notNull(),
+  checkedAt: at("checked_at").notNull().defaultNow(),
+}).enableRLS();
+
+/** People who may open the console. */
+export const opsUsers = pgTable("ops_users", {
+  id: id(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
+}).enableRLS();
+
 export type Tenant = typeof tenants.$inferSelect;
 export type Shipment = typeof shipments.$inferSelect;
 export type NdrEvent = typeof ndrEvents.$inferSelect;
 export type TmsWrite = typeof tmsWrites.$inferSelect;
+export type Conversation = typeof conversations.$inferSelect;
+export type Message = typeof messages.$inferSelect;

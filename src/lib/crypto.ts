@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
  * Evaluators and brands send us their TMS key once, and later messages need it again.
@@ -7,6 +7,11 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 
 export function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+/** Compares two secrets without the time it takes telling how much of a guess was right. */
+export function sameSecret(a: string, b: string): boolean {
+  return timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)));
 }
 
 export function encrypt(plain: string, keyBase64: string): string {

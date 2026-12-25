@@ -55,3 +55,15 @@ export function tmsFor(
     },
   });
 }
+
+/** The same, when all we have is the tenant's id. */
+export async function tmsForTenant(
+  db: Db,
+  tenantId: string,
+  lane?: Lane,
+  settings?: TmsSettings,
+): Promise<TmsClient> {
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+  if (!tenant) throw new Error(`Unknown tenant ${tenantId}`);
+  return tmsFor(db, tenant, lane, settings);
+}

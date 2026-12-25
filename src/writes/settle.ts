@@ -6,7 +6,7 @@ import { backoffMs, sleep } from "@/lib/sleep";
 import { DEFAULT_TIMING, NO_TIME_LEFT, type TmsClient } from "@/tms/client";
 import { TmsNoAnswer, TmsRejected } from "@/tms/errors";
 import { writeIntent, type ParcelState } from "@/tms/types";
-import { describe, isInPlace } from "./intent";
+import { describe, isInPlace, parcelColumns } from "./intent";
 import { OPEN } from "./request";
 
 /** A worker keeps a write for this long past its deadline. After that, others assume it died. */
@@ -210,19 +210,7 @@ async function confirm(
 
     await tx
       .update(shipments)
-      .set({
-        status: parcel.status,
-        nextAttemptDate: parcel.nextAttempt?.date ?? null,
-        nextAttemptSlot: parcel.nextAttempt?.slot ?? null,
-        addressLine1: parcel.address.line1,
-        landmark: parcel.address.landmark,
-        city: parcel.address.city,
-        pincode: parcel.address.pincode,
-        paymentMode: parcel.paymentMode,
-        paymentLink: parcel.paymentLink,
-        optedOut: parcel.optedOut,
-        updatedAt: sql`now()`,
-      })
+      .set(parcelColumns(parcel))
       .where(eq(shipments.id, write.shipmentId));
 
     const how = {
