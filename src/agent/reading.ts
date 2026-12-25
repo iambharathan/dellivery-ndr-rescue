@@ -1,0 +1,53 @@
+import type { Slot } from "@/tms/types";
+import type { Language } from "./language";
+
+/** The things a customer can say that change what we do. One message can say several. */
+export const SAYS = [
+  "opt_out", // stop messaging me
+  "yes",
+  "no",
+  "change", // wants something else than we offered, but does not say what
+  "deliver", // wants the parcel
+  "return", // does not want it, or never ordered it
+  "pay_online",
+  "pay_cash",
+  "no_cash",
+  "discount", // wants a discount, a refund or something free
+  "address_ok",
+  "address_wrong",
+  "received", // says the parcel has already arrived
+  "human", // wants to talk to a person
+  "question", // about this order
+  "off_topic",
+  "abuse",
+  "thanks",
+] as const;
+export type Say = (typeof SAYS)[number];
+
+/** A day the way people say it. Code turns it into a date (see slots.ts), never the reader. */
+export type DayRef =
+  | { kind: "in_days"; days: number }
+  /** 0 is Sunday. */
+  | { kind: "weekday"; weekday: number }
+  | { kind: "date"; day: number; month: number | null }
+  /** Some time beyond the days we can book, such as "next week". */
+  | { kind: "later" };
+
+/** What the customer wrote about the address. The pincode is kept as typed, even when it is wrong. */
+export interface AddressParts {
+  line1: string | null;
+  landmark: string | null;
+  city: string | null;
+  pincode: string | null;
+}
+
+/** What one message means. Everything after this point works with it, never with the raw text. */
+export interface Reading {
+  language: Language | null;
+  says: Say[];
+  day: DayRef | null;
+  slot: Slot | "any" | null;
+  address: AddressParts | null;
+  /** Words we could not place. Empty means that every word was understood. */
+  unread: string[];
+}

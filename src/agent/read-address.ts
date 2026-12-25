@@ -1,0 +1,200 @@
+import { cityNamed } from "./cities";
+import { findMeaning } from "./meaning";
+import type { AddressParts } from "./reading";
+import { plain } from "./words";
+
+/**
+ * Takes the address out of a message: house and street, landmark, city and pincode.
+ *
+ * This happens here, on our own server, and never in an AI model: addresses and phone numbers must
+ * not end up in anyone else's logs. What is left of the message (`rest`) goes on to the next reader.
+ *
+ *   "Address galat hai. Flat 302, Shanti Apartments, SBI ATM ke paas, pincode 226010. Kal subah aana"
+ *    -> line1 "Flat 302, Shanti Apartments", landmark "SBI ATM", pincode "226010",
+ *       rest "Address galat hai. Kal subah aana"
+ */
+
+/** What we asked for last. "Hanuman temple" is only a landmark if we asked for one. */
+export type AddressQuestion = "address" | "house" | "landmark" | "pincode";
+
+export function readAddress(
+  text: string,
+  asked: AddressQuestion | null = null,
+): { address: AddressParts | null; rest: string } {
+  const { pincode, body } = takePincode(withoutPhones(asciiDigits(text)), asked);
+  const parts: AddressParts = { line1: null, landmark: null, city: null, pincode };
+  const lines: string[] = [];
+  const rest: string[] = [];
+
+  for (const sentence of sentencesOf(body)) {
+    if (!isAboutAPlace(sentence) && (asked === null || asked === "pincode")) {
+      rest.push(sentence);
+      continue;
+    }
+    for (const piece of sentence.split(/[,;\n()]+|\s[-–]\s/).map((p) => p.trim())) {
+      if (piece === "" || piece === PIN) continue;
+      const found = takeLandmark(piece);
+      if (found) parts.landmark ??= found.landmark;
+      const place = withoutLeadIn(found ? found.before : piece);
+      if (place === "") continue;
+      const city = cityNamed(place);
+      if (city) parts.city = city;
+      else if (!looksLikeAPlace(place)) rest.push(found ? place : piece);
+      else if (asked === "landmark" && !parts.landmark && !isAboutAPlace(place)) parts.landmark = place;
+      else lines.push(place);
+    }
+  }
+  if (lines.length > 0) parts.line1 = lines.join(", ");
+  const isEmpty = !parts.line1 && !parts.landmark && !parts.pincode;
+  return isEmpty ? { address: null, rest: text } : { address: parts, rest: rest.join(". ") };
+}
+
+/** Only a house or flat number, without a street: "Flat 12B", "2nd floor", "45". */
+export function isOnlyADoor(line1: string): boolean {
+  return /^(?:(?:h(?:ouse)?|flat|door|plot|room|shop|d|f)\b\.?\s*)?(?:(?:no|number|num)\b\.?\s*(?:is\s+)?)?#?\w{0,4}[-/]?\w{0,4}(?:\s+floor)?$/iu.test(
+    line1.trim(),
+  );
+}
+
+// --- Pincode --------------------------------------------------------------------------------------
+
+/** Stands where the pincode was. */
+const PIN = "¶";
+const PIN_WORD = "(?:\\b(?:pin\\s?code|pin|postal\\s?code|zip(?:\\s?code)?)|पिन\\s?कोड|पिन|பின்\\s?கோடு|பின்)";
+const SMALL = "(?:\\s*(?:is|no|number|hai|है|:|-|=|\\.))*\\s*";
+/** With the word "pincode" in front, any number is meant as one, also a wrong one like 41102. */
+const NAMED_PIN = new RegExp(`${PIN_WORD}${SMALL}(\\d{3}\\s\\d{3}|\\d{3,8})(?!\\d)`, "giu");
+const SIX_DIGITS = /(?<![\d/-])([1-9]\d{2}\s?\d{3})(?![\d/])/g;
+/** "..., near SBI ATM, 40002": a number of this length alone between commas is a mistyped pincode. */
+const LONELY = /(?<=^|[,.;:\n]\s*|sorry,?\s+)(\d{5}|\d{7})(?=\s*(?:$|[,.;\n]|hai|है))/gi;
+const ANY_NUMBER = /(?<!\d)(\d{4,8})(?!\d)/g;
+const NOT_THIS = /(?:not|wrong)\s*$/i;
+const NOT_THIS_AFTER = /^\s*(?:nahi|nahin|nhi|not|galat|is wrong|नहीं|गलत|இல்லை|தவறு|தப்பு)/i;
+
+function takePincode(text: string, asked: AddressQuestion | null): { pincode: string | null; body: string } {
+  const patterns = [NAMED_PIN, SIX_DIGITS, LONELY, ...(asked === "pincode" ? [ANY_NUMBER] : [])];
+  for (const numbers of patterns) {
+    const wanted = [...text.matchAll(numbers)].filter(
+      ({ 0: all, index }) => !NOT_THIS.test(text.slice(0, index)) && !NOT_THIS_AFTER.test(text.slice(index + all.length)),
+    );
+    // "It was 110015, now 110016": the last one counts.
+    const last = wanted.at(-1);
+    if (!last) continue;
+    const body = `${text.slice(0, last.index)}, ${PIN} , ${text.slice(last.index + last[0].length)}`;
+    return { pincode: last[1]!.replace(/\s/g, ""), body };
+  }
+  return { pincode: null, body: text };
+}
+
+// --- Landmark -------------------------------------------------------------------------------------
+
+const BEFORE_IT =
+  /^(.*?)(?:^|\s)(?:near(?:\s+(?:to|by))?|nearby|opp(?:osite)?\.?(?:\s+to)?|behind|besides?|next\s+to|adjacent\s+to|in\s+front\s+of|(?:nearest\s+)?land\s?mark(?:\s+(?:is|hai|है))?|लैंडमार्क(?:\s+है)?|லேண்ட்மார்க்)[\s:.–-]+(.+)$/iu;
+const AFTER_IT = [
+  /^(.+?)\s+(?:ke|ki|k)\s+(?:paas|pas|pass|samne|saamne|piche|peeche|pichhe|peechhe|bagal|side|najdeek|nazdeek|nazdik)\b(?:\s+(?:hi|hai|mein|me|wala|wali))*\s*(.*)$/iu,
+  /^(.+?)\s+के\s+(?:पास|सामने|पीछे|बगल|नजदीक|नज़दीक)(?:\s+(?:ही|है|में))*\s*(.*)$/u,
+  /^(.+?)\s*(?:அருகில்|அருகே|எதிரில்|எதிரே|பின்புறம்|பின்னால்|பக்கத்தில்|பக்கத்துல)\s*(.*)$/u,
+];
+const MY_HOME = /^(?:my|our|the|mere|hamare|humare|मेरे|हमारे|என்|எங்கள்)?\s*(?:house|home|ghar|building|घर|வீட்டு|வீட்டுக்கு|வீடு)$/iu;
+
+function takeLandmark(piece: string): { landmark: string; before: string } | null {
+  const [, before = "", after = ""] = piece.match(BEFORE_IT) ?? [];
+  if (after) {
+    // "There is an SBI ATM near my house": the landmark comes first.
+    return MY_HOME.test(clean(after)) ? named(before.replace(/^there\s+is\s+(?:an?\s+)?/i, "")) : named(after, before);
+  }
+  for (const words of AFTER_IT) {
+    const [, place = "", more = ""] = piece.match(words) ?? [];
+    if (!place) continue;
+    if (MY_HOME.test(place.trim())) return more ? named(more) : null;
+    // Without a comma the street runs into the landmark: "45 Shastri Nagar SBI bank ke samne".
+    const [, street = "", rest = ""] = place.match(STREET_THEN_MORE) ?? [];
+    return street ? named(rest, street) : named(place.replace(LEAD_IN, ""));
+  }
+  return null;
+}
+
+/** "Landmark is wrong" and "koi landmark nahi" name no landmark. */
+function named(landmark: string, before = ""): { landmark: string; before: string } | null {
+  return looksLikeAPlace(landmark) ? { landmark: clean(landmark), before: before.trim() } : null;
+}
+
+const clean = (name: string) => name.replace(/[\s.!?।]+$/u, "").replace(/\s+(?:hai|है|is)$/iu, "").trim();
+
+// --- House and street -----------------------------------------------------------------------------
+
+const STREET =
+  "road|rd|street|st|lane|marg|nagar|colony|layout|enclave|extension|extn|vihar|society|residency|apartments?|salai|theru|puram" +
+  "|रोड|सड़क|नगर|कॉलोनी|मार्ग|தெரு|நகர்|சாலை|வீதி|காலனி";
+const PLACE_WORD = new RegExp(
+  `(?<![\\p{L}\\p{M}])(?:${STREET}|flat|house|h\\.?\\s?no|door|plot|building|bldg|tower|block|wing|floor|sector|phase|gali|cross|villa` +
+    `|heights|complex|estate|chowk|bhavan|nivas|फ्लैट|मकान|गली|सेक्टर|प्लॉट|अपार्टमेंट|மாடி|பிளாட்|கதவு)(?![\\p{L}\\p{M}])`,
+  "iu",
+);
+
+const STREET_THEN_MORE = new RegExp(
+  `^(.*\\d.*(?:${STREET})(?:\\s+(?:sector|phase|block|stage|ward|lane|gali|cross)\\s+\\w+)?)\\s+(.+)$`,
+  "iu",
+);
+
+/** A pincode, a landmark, or a place word with a number. "The address is wrong" has none of them. */
+function isAboutAPlace(sentence: string): boolean {
+  if (sentence.includes(PIN)) return true;
+  if (sentence.split(/[,;\n()]+/).some((piece) => takeLandmark(piece.trim()) !== null)) return true;
+  return /\d/.test(sentence) && PLACE_WORD.test(sentence);
+}
+
+/** "My correct address is ...", "It is ...", "Please deliver to ...": the way into an address. */
+const LEAD_IN = new RegExp(
+  [
+    "^(?:[\\p{L}\\p{M}']+\\s+){0,4}?(?:address|adress|addres|addr|pata|पता|एड्रेस|முகவரி|அட்ரஸ்)(?![\\p{L}\\p{M}])(?:\\s*(?:is|hai|ye|yeh|है|यह|இது|:|-|=))*\\s*",
+    "^(?:it\\s+is|its|it['’]s|this\\s+is|that\\s+is|yeh\\s+hai|ye\\s+hai|यह\\s+है|இது)\\s+",
+    "^(?:the\\s+)?(?:correct|right|new|full)(?:\\s+one)?\\s*(?:is|:|-)\\s*",
+    "^(?:my|our)\\s+(?:house|flat|door|plot)\\s+(?:no|number)\\.?\\s*(?:is|:|-)\\s*",
+    "^(?:please\\s+)?(?:deliver|send|bring|come)\\s+(?:it\\s+)?(?:to|at)\\s+",
+    "^i\\s+(?:stay|live|am|reside)\\s+(?:at|in|on)\\s+",
+  ].join("|"),
+  "iu",
+);
+
+function withoutLeadIn(piece: string): string {
+  let place = piece;
+  for (let i = 0; i < 2; i++) place = place.replace(LEAD_IN, "").replace(/^[\s:=–-]+/, "");
+  return clean(place);
+}
+
+/** Half of the words or more must be unknown to us: "Shanti Apartments" is a place, "my son will be there" is not. */
+function looksLikeAPlace(piece: string): boolean {
+  const text = piece.replaceAll("/", " "); // "12/3" is a house number here, not the 12th of March.
+  const words = plain(text).trim().split(" ").filter(Boolean);
+  return findMeaning(text).unread.length * 2 >= Math.max(1, words.length);
+}
+
+// --- Text -----------------------------------------------------------------------------------------
+
+/** "H.No. 12" and "Opp. City Mall" do not end a sentence. */
+const SHORT_FORM = /(?:^|[\s,(.])(?:h|no|opp|nr|st|rd|dr|mr|mrs|smt|apt|bldg|blk|sec|fl|ph|ext|extn|d|s|v|t)$/i;
+
+function sentencesOf(text: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
+  for (const { index, 0: mark } of text.matchAll(/[.!?।]+(?=\s|,|$)/g)) {
+    if (mark === "." && SHORT_FORM.test(text.slice(start, index))) continue;
+    sentences.push(text.slice(start, index));
+    start = index + mark.length;
+  }
+  sentences.push(text.slice(start));
+  return sentences.map((s) => s.trim()).filter((s) => /[\p{L}\p{N}¶]/u.test(s));
+}
+
+/** २२६०१० and 226010 are the same pincode. */
+function asciiDigits(text: string): string {
+  return text.replace(/[\u0966-\u096f\u0be6-\u0bef]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String(code - (code >= 0x0be6 ? 0x0be6 : 0x0966));
+  });
+}
+
+function withoutPhones(text: string): string {
+  return text.replace(/(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, " ");
+}
