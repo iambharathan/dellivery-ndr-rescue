@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { z } from "zod";
+import { addressSoFar } from "@/agent/decide";
 import { deliveryDays, slotProblem } from "@/agent/slots";
 import { Conversation } from "@/app/ui/conversation";
 import { Live } from "@/app/ui/live";
@@ -203,8 +204,9 @@ async function Desk({ chat, story: { shipment, failure } }: { chat: Chat; story:
   const wanted = choices
     .flatMap(({ slots }) => slots.map(({ value }) => value))
     .find((value) => (draft.date || draft.slot) && value.startsWith(draft.date ?? "") && value.endsWith(draft.slot ?? ""));
-  const { line1 = shipment.addressLine1, landmark = shipment.landmark, city = shipment.city, pincode = shipment.pincode } = draft.address ?? {};
-  const address = { line1, landmark: landmark ?? "", city, pincode };
+  const onFile = { line1: shipment.addressLine1, landmark: shipment.landmark, city: shipment.city, pincode: shipment.pincode };
+  const { landmark, ...rest } = failure ? addressSoFar(chat.state, await factsOf(db(), chat, shipment, failure)) : onFile;
+  const address = { ...rest, landmark: landmark ?? "" };
   const isReturning = shipment.status.startsWith("RTO");
   const isPrepaid = shipment.paymentMode.startsWith("PREPAID");
 
@@ -219,7 +221,13 @@ async function Desk({ chat, story: { shipment, failure } }: { chat: Chat; story:
         <div className="-my-2 divide-y divide-line">
           {!isReturning && (
             <Action title="Book a delivery" isOpen>
-              <BookForm key={wanted} chatId={chat.id} choices={choices} chosen={wanted ?? ""} />
+              <BookForm key={wanted} chatId={chat.id} choices={choices} chosen={wanted ?? ""}>
+                <p className="text-sm text-muted">
+                  The courier goes to {onFile.line1}, {onFile.city} {onFile.pincode}.
+                </p>
+                {draft.address && <p className="text-sm text-bad">The customer has given another address. Please save it first.</p>}
+                {!draft.address && chat.state.addressWrong && <p className="text-sm text-bad">The customer says that this address is wrong.</p>}
+              </BookForm>
             </Action>
           )}
           {!isReturning && (

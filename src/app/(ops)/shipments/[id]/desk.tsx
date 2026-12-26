@@ -170,7 +170,8 @@ interface Address {
   pincode: string;
 }
 
-export function BookForm({ chatId, choices, chosen }: { chatId: string; choices: SlotChoice[]; chosen: string }) {
+/** The children say where the courier will go. It is easy to book the right day for the wrong address. */
+export function BookForm({ chatId, choices, chosen, children }: { chatId: string; choices: SlotChoice[]; chosen: string; children: ReactNode }) {
   return (
     <Change chatId={chatId} action="reattempt" button="Book it">
       <select name="when" required defaultValue={chosen} aria-label="Day and time" className={FIELD}>
@@ -187,6 +188,7 @@ export function BookForm({ chatId, choices, chosen }: { chatId: string; choices:
           </optgroup>
         ))}
       </select>
+      {children}
     </Change>
   );
 }
