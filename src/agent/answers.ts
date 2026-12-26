@@ -1,7 +1,6 @@
-import { SLOTS } from "@/tms/types";
 import { dayInWords, slotInWords, slotName } from "./dates-in-words";
 import type { Language } from "./language";
-import { daysToOffer } from "./slots";
+import { slotsToOffer } from "./slots";
 import type { Question } from "./state";
 
 /**
@@ -41,12 +40,17 @@ export function answersFor(question: Question | null, language: Language, now: D
       return row(no);
     case "change":
       return row(...topics);
-    case "day":
+    case "day": {
       // The same days that the question names.
-      return daysToOffer(now).map((date) => ({
-        title: dayInWords(date, language, now),
-        answers: SLOTS.map((slot) => ({ label: slotName(slot, language), says: slotInWords({ date, slot }, language, now, false) })),
+      const slots = slotsToOffer(now, question.without);
+      const days = [...new Set(slots.map(({ date }) => date))];
+      return days.map((day) => ({
+        title: dayInWords(day, language, now),
+        answers: slots
+          .filter(({ date }) => date === day)
+          .map((slot) => ({ label: slotName(slot.slot, language), says: slotInWords(slot, language, now, false) })),
       }));
+    }
     default:
       return [];
   }

@@ -24,8 +24,11 @@ export const SAYS = [
   "abuse",
   "thanks",
 ] as const;
-/** "Another time", "the payment": what to change, but not into what. Only our rules tell these two apart from "change". */
-export type Say = (typeof SAYS)[number] | "change_when" | "change_payment";
+/**
+ * Only our rules tell these apart: "another time" and "the payment" from "change" (they say what to change, but not
+ * into what), and "there is no landmark here" from "no" (it is no answer to "shall we come tomorrow?").
+ */
+export type Say = (typeof SAYS)[number] | "change_when" | "change_payment" | "no_landmark";
 
 /** A day the way people say it. Code turns it into a date (see slots.ts), never the reader. */
 export type DayRef =
@@ -35,6 +38,11 @@ export type DayRef =
   | { kind: "date"; day: number; month: number | null }
   /** Some time beyond the days we can book, such as "next week". */
   | { kind: "later" };
+
+export interface Time {
+  day: DayRef | null;
+  slot: Slot | "any" | null;
+}
 
 /** What the customer wrote about the address. The pincode is kept as typed, even when it is wrong. */
 export interface AddressParts {
@@ -53,6 +61,17 @@ export interface Reading {
   address: AddressParts | null;
   /** Words we could not place. Empty means that every word was understood. */
   unread: string[];
+  /** Only from the rules: all days and times in the message, and those that do not suit the customer. */
+  times?: Times;
+  /** Only from the rules: they ask us something, and then they say yes. "How long will it take? Yes, that's fine." */
+  endsWithYes?: boolean;
+}
+
+/** To check the AI with: it may choose between these, but not take one that the customer has just refused. */
+export interface Times {
+  days: DayRef[];
+  slots: (Slot | "any")[];
+  refused: Time[];
 }
 
 /** "Thanks", "ok" or "hello", and nothing else. */

@@ -17,6 +17,9 @@ import type { ChatDeps } from "./store";
 /** For everybody together. The page needs no login, and every test delivery costs calls to the TMS. */
 export const AT_MOST = { deliveries: 30, minutes: 10 };
 
+/** The sandbox makes every test parcel for this brand. */
+export const TEST_BRAND = "Wakefit";
+
 /** Made up. */
 const NAMES: Record<Language, string[]> = {
   en: ["Ananya Rao", "Rahul Menon", "Priya Nair", "David Pinto", "Kavya Shetty", "Nikhil Fernandes"],

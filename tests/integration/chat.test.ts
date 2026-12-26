@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { receiveMessage, startConversation } from "@/chat/converse";
 import { timelineEvents } from "@/db/schema";
+import { heard } from "@/ops/labels";
 import { createChatWorld } from "../support/chat";
 import { warmUp } from "../support/world";
 
@@ -49,6 +50,17 @@ describe("one rescue, from the first message to the TMS", () => {
     });
     // In English too, for whoever on the desk does not know Hindi.
     expect(answered).toMatchObject({ sender: "agent", trace: { says: ["ask: yes_no"], english: expect.stringContaining("tomorrow (Sat 26 Dec) in the evening") } });
+  });
+
+  it("remembers from message to message which time does not suit", async () => {
+    const world = await createChatWorld();
+    const chat = await world.start();
+    expect(await chat.say("kal nahi")).toContain("Mon 28 Dec");
+    await chat.say("shaam ko");
+    await chat.say("haan");
+    expect(chat.truth().next_attempt).toEqual({ date: "2026-12-28", slot: "evening" });
+    const [, refusal] = await chat.messages();
+    expect(heard(refusal!.trace!.reading!)).toEqual(["no", "does not suit: tomorrow"]);
   });
 
   it("keeps the words of the customer out of the timeline", async () => {
@@ -118,6 +130,29 @@ describe("one yes, one booking", () => {
     expect(await chat.say("yes")).toContain("560001");
     expect(chat.bookings()).toBe(0);
     expect((await chat.row()).state.question).toEqual({ ask: "pincode" });
+  });
+});
+
+describe("no chat goes round in circles", () => {
+  // The database gives the keys of a stored question back in another order, so this must not depend on it.
+  it("counts the second yes to the same question, also after a trip through the database", async () => {
+    const world = await createChatWorld();
+    const chat = await world.start();
+    const unclear = "yes, grandma opens the door";
+    expect(await chat.say(unclear)).toContain("Reply YES");
+    expect(chat.bookings()).toBe(0);
+    expect((await chat.row()).state.again).toEqual({ times: 1, heardYes: true });
+
+    expect(await chat.say(unclear)).toContain("Done!");
+    expect(chat.bookings()).toBe(1);
+  });
+
+  it("gives the chat to a person when the same question brings nothing", async () => {
+    const world = await createChatWorld();
+    const chat = await world.start();
+    for (let i = 0; i < 5; i++) await chat.say("who won the match?");
+    expect(await chat.row()).toMatchObject({ status: "needs_human" });
+    expect(chat.bookings()).toBe(0);
   });
 });
 

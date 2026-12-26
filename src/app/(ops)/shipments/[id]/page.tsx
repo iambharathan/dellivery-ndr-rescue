@@ -19,7 +19,7 @@ import { db } from "@/db/client";
 import type { Conversation as Chat, TmsWrite } from "@/db/schema";
 import { env } from "@/lib/env";
 import { shortDay } from "@/lib/ist";
-import { CHANNEL_NAMES, LANGUAGE_NAMES, maskPhone, parcelStatusText, reasonText, standing } from "@/ops/labels";
+import { CHANNEL_NAMES, LANGUAGE_NAMES, maskPhone, parcelStatusText, policyText, reasonText, standing } from "@/ops/labels";
 import { requireUser } from "@/ops/session";
 import { chatOnly, loadStory, type Story } from "@/ops/story";
 import { SLOTS } from "@/tms/types";
@@ -245,7 +245,8 @@ async function Desk({ chat, story: { shipment, failure } }: { chat: Chat; story:
 /** Nobody likes a button that sends something unknown to a customer. */
 async function WhatComesNext({ chat, story: { shipment, failure }, now }: { chat: Chat; story: { shipment: Story["shipment"]; failure: NonNullable<Story["failure"]> }; now: Date }) {
   const { reply } = await nextOfAgent(liveChat(), chat);
-  const { text, english } = translated(reply, { language: chat.language, facts: factsOf(shipment, failure), now });
+  const facts = await factsOf(db(), chat, shipment, failure);
+  const { text, english } = translated(reply, { language: chat.language, facts, now });
   if (!text) return <p className="text-sm text-muted">The agent says nothing until you give the chat back. Then it waits for the customer.</p>;
   return (
     <div className="flex flex-col gap-2 text-sm">
@@ -275,7 +276,8 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 // --- The parcel -------------------------------------------------------------------------------------
 
-function Parcel({ story: { shipment, failure } }: { story: Story }) {
+function Parcel({ story: { shipment, failure, policy } }: { story: Story }) {
+  const ownSettings = policyText(policy);
   return (
     <section aria-label="The parcel" className="flex flex-col gap-4 rounded-lg border border-line bg-card p-5 text-sm">
       <Fact label="In the TMS now">
@@ -307,6 +309,11 @@ function Parcel({ story: { shipment, failure } }: { story: Story }) {
       </Fact>
       <Fact label="Order">
         {shipment.brand}: {shipment.items.map((item) => item.name).join(", ")}
+        {ownSettings && (
+          <Link href={`/brands?brand=${encodeURIComponent(shipment.brand)}`} className="block text-muted underline underline-offset-4 hover:text-ink">
+            {ownSettings}
+          </Link>
+        )}
       </Fact>
       <Fact label="Payment">
         ₹{shipment.codAmount.toLocaleString("en-IN")} {shipment.paymentMode.startsWith("PREPAID") ? "online, payment link sent" : "cash on delivery"}

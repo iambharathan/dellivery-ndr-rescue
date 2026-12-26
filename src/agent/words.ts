@@ -13,11 +13,17 @@ const pairs = (first: string, second: string): string =>
  *
  * A star matches any ending: "cancel*" also reads "cancelled". A ^ means only as the first word: "^k", see `anyOf`.
  */
-export const MEANINGS: [Say | "ignore", string][] = [
+export const MEANINGS: [Say | "ignore" | "fine", string][] = [
+  [
+    "fine", // Before "not" and "nahi" are read.
+    `no problem, no problems, no problem at all, no issue, no issues, not a problem, not an issue, no objection, will not be a problem, will not be an issue, wont be a problem, wont be an issue,
+     ${pairs("koi", "problem nahi*, problem nhi*, dikkat nahi*, dikkat nhi*, pareshani nahi*, issue nahi*, issue nhi*, tension nahi*")},
+     ${pairs("कोई", "दिक्कत नहीं*, समस्या नहीं*, परेशानी नहीं*, प्रॉब्लम नहीं*, इश्यू नहीं*")}, ${pairs("பிரச்சனை, பிரச்சினை, ஒரு பிரச்சனையும், எந்த பிரச்சனையும், ப்ராப்ளம், problem, prachanai, pirachanai", "இல்ல*, illa*, illai")}`,
+  ],
   [
     "ignore", // Greetings, and explanations that ask for nothing.
-    `dont stop, do not stop, delivery boy*, delivery guy*, delivery man, delivery person, delivery agent*, delivery partner*, courier boy*,
-     courier guy*, good morning, good afternoon, good evening, good night, no problem, no problems, no issue, no issues,
+    `dont stop, do not stop, dont worry, do not worry, no worries, not to worry, no tension, tension mat*, tension nahi*, chinta mat*, chinta nahi*, चिंता मत*, चिंता नहीं*, டென்ஷன் ஆகாதீங்க*, கவலைப்படாதீ*, delivery boy*, delivery guy*, delivery man, delivery person, delivery agent*, delivery partner*, courier boy*,
+     courier guy*, good morning, good afternoon, good evening, good night,
      i said, i told you, i already said, i already told you, as i said, like i said, maine kaha, maine bola, मैंने कहा, मैंने बोला, நான் சொன்னேன், naan sonnen,
      missed the call, missed your call, missed call, will be ready, be ready, will keep it ready, keep it ready, was travelling, was traveling, was sleeping, was not at home,
      wasnt at home, was out, phone was off, phone was switched off, phone was dead, didnt hear,
@@ -28,6 +34,12 @@ export const MEANINGS: [Say | "ignore", string][] = [
      माफ कीजिएगा, माफ करना, माफी,
      தவறுதலாக*, தெரியாமல்*, போன் எடுக்கவில்லை, போன் எடுக்கல, ஃபோன் எடுக்கவில்லை, போன் ஆஃப்*, வீட்டில் இல்லை, வீட்டுல இல்ல, பரவாயில்லை,
      வணக்கம், காலை வணக்கம், மாலை வணக்கம், மன்னிக்கவும், மன்னிச்சிடுங்க,
+     nobody came, no one came, noone came, nobody has come, no one has come, nobody turned up, no one turned up, nobody showed up, no one showed up,
+     koi nahi aaya*, koi nahi aya*, koi nhi aaya*, koi nhi aya*, koi aaya nahi*, koi aaya hi nahi*, koi aya hi nahi*, koi bhi nahi aaya*, courier nahi aaya*, delivery boy nahi aaya*,
+     कोई नहीं आया*, कोई आया नहीं*, कोई आया ही नहीं*, कोई भी नहीं आया*, कूरियर नहीं आया*, யாரும் வரல*, யாருமே வரல*, யாரும் வரவில்லை*, யாருமே வரவில்லை*,
+     ${pairs("delivery, the delivery, my delivery, डिलीवरी, डिलिवरी, டெலிவரி", `didnt happen*, did not happen*, never happened*, failed*, was missed*, nahi hui*, nhi hui*, nahi ho pay*, nahi ho paay*, nhi ho pay*,
+       नहीं हुई*, नही हुई*, नहीं हो पाई*, नहीं हो पायी*, நடக்கல*, நடக்கவில்லை*, ஆகல*, ஆகவில்லை*, பண்ணல*, கிடைக்கல*`)},
+     waiting for*, will wait, will be waiting, be waiting, intezaar*, intezar*, wait kar rah*, wait karung*, इंतजार*, காத்திருக்*, காத்துட்டு*, காத்துக்கிட்டு*,
      gm, gn, helo, hlo, hii, namaskaram, vanakkam*, salaam, salam, assalamualaikum, assalamu alaikum, sat sri akal, ram ram, radhe radhe,
      jai shri krishna, jai shree krishna, jai shri ram, jai shree ram, happy christmas, merry christmas, happy new year, shubh prabhat,
      राम राम, राधे राधे, सत श्री अकाल, जय श्री कृष्णा, जय श्री राम, शुभ प्रभात, सलाम, हेलो, हाय, हैप्पी क्रिसमस, மெர்ரி கிறிஸ்துமஸ், ஹாய்,
@@ -59,6 +71,8 @@ export const MEANINGS: [Say | "ignore", string][] = [
      stop bhejna band*, bhejna band karo, bhejna band kar*, message mat*, messages mat*, msg mat*, msgs mat*, message band*,
      messages band*, msg band*, band karo ye sab messages, band karo message*, band karo msg*, message nahi chahiye,
      msg nahi chahiye, message nahi bhej*, msg nahi bhej*, message karna band*, msg karna band*,
+     message na bhej*, messages na bhej*, msg na bhej*, msgs na bhej*, message na kar*, messages na kar*, msg na kar*, msgs na kar*,
+     मैसेज ना भेज*, मैसेज न भेज*, मेसेज ना भेज*, मेसेज न भेज*, संदेश ना भेज*, संदेश न भेज*,
      मैसेज मत*, मेसेज मत*, संदेश मत*, मैसेज बंद*, मेसेज बंद*, संदेश बंद*, मैसेज नहीं चाहिए, मैसेज नहीं भेज*, मैसेज भेजना बंद*, मैसेज करना बंद*,
      மெசேஜ் அனுப்பாதீ*, மெசேஜ் அனுப்பாதே*, மெசேஜ் அனுப்ப வேண்டாம், மெசேஜ் பண்ணாதீ*, மெசேஜ் பண்ண வேண்டாம், மெசேஜ் வேண்டாம்,
      மெசேஜ் நிறுத்து*, மெசேஜை நிறுத்து*, மெசேஜ்களை நிறுத்து*, செய்தி அனுப்பாதீ*, செய்தி அனுப்ப வேண்டாம்,`,
@@ -68,20 +82,20 @@ export const MEANINGS: [Say | "ignore", string][] = [
     `will let you know*, let you know later*, let you know tomorrow*, let you know*, will let u know*, let u know*, will tell you*, tell you later*, tell you tomorrow*,
      will tell u*, tell u later*, will confirm later*, confirm later*, will confirm tomorrow*, will confirm by*, confirm you later*, will check and*, let me check*,
      and tell you*, and tell u*, then tell you*, and inform you*, and update you*, let me ask*, let me see*, let me think*, will think*, have to ask*, need to ask*, will ask and*, ask and tell*, not decided*, havent decided*, have not decided*,
-     not sure yet*, dont know yet*, do not know yet*, not fixed yet*, not confirmed yet*, get back to you*, will get back*, will reply later*, reply later*,
+     not sure yet*, not sure now*, not sure right now*, dont know yet*, do not know yet*, not fixed yet*, not confirmed yet*, get back to you*, will get back*, will reply later*, reply later*,
      will message later*, need some time, give me some time, need time to think*,
      baad mein bata*, baad me bata*, bad me bata*, kal bata*, aaj bata*, shaam ko bata*, shaam tak bata*, sham ko bata*, sham tak bata*, thodi der mein bata*,
      thodi der me bata*, puch ke bata*, pooch ke bata*, puchke bata*, poochke bata*, puch kar bata*, pooch kar bata*, puchkar bata*, poochkar bata*, dekh ke bata*, dekh kar bata*,
      dekhke bata*, soch ke bata*, soch kar bata*, sochke bata*, sochkar bata*, confirm karke bata*, bata dunga*, bata dungi*, bata doonga*, bata doongi*, bata deta*,
      bata deti*, batata hu*, batata hoo*, batati hu*, batati hoo*, btata hu*, btati hu*, bataunga*, bataungi*, bataoonga*, bataoongi*, btaunga*, btaungi*, abhi pakka nahi*,
-     abhi confirm nahi*, abhi pata nahi*, abhi nahi pata*, abhi tay nahi*, puchna padega*, poochna padega*, sochna padega*, dekhte hai*, dekhta hu*, dekhta hoo*, dekhti hu*, dekhti hoo*,
+     abhi confirm nahi*, abhi pata nahi*, abhi nahi pata*, abhi tay nahi*, abhi sure nahi*, abhi sure nhi*, sure nahi hu*, sure nahi hoo*, sure nhi hu*, puchna padega*, poochna padega*, sochna padega*, dekhte hai*, dekhta hu*, dekhta hoo*, dekhti hu*, dekhti hoo*,
      बाद में बताऊं*, बाद में बताता*, बाद में बताती*, बाद में बता दू*, कल बताऊं*, कल बताता*, कल बताती*, कल बता दू*, शाम को बताऊं*, शाम को बताता*, शाम को बताती*, शाम तक बता*,
      थोड़ी देर में बता*, पूछ के बता*, पूछ कर बता*, पूछकर बता*, पूछके बता*, देख के बता*, देख कर बता*, देखकर बता*, देखके बता*, सोच के बता*, सोच कर बता*, सोचकर बता*, सोचके बता*,
      बता दूंगा*, बता दूंगी*, बता देता*, बता देती*, बताता हू*, बताता हु*, बताती हू*, बताती हु*, बताऊंगा*, बताऊंगी*, अभी पक्का नहीं*, अभी पता नहीं*, अभी तय नहीं*,
      पूछना पड़ेगा*, पूछना होगा*, सोचना पड़ेगा*, देखते हैं*, देखता हू*, देखती हू*,
      அப்புறம் சொல்ற*, அப்புறம் சொல்லுற*, அப்புறமா சொல்ற*, அப்பறம் சொல்ற*, பிறகு சொல்ற*, பின்னாடி சொல்ற*, நாளைக்கு சொல்ற*, சாயங்காலம் சொல்ற*, கேட்டு சொல்ற*, கேட்டுட்டு சொல்ற*,
      பார்த்து சொல்ற*, பாத்து சொல்ற*, பார்த்துட்டு சொல்ற*, பாத்துட்டு சொல்ற*, யோசிச்சு சொல்ற*, யோசிச்சிட்டு சொல்ற*, யோசித்து சொல்*, சொல்றேன்*, சொல்கிறேன்*, சொல்லுறேன்*, சொல்லறேன்*, சொல்றோம்*,
-     யோசிக்கணும்*, கேக்கணும்*, கேட்கணும்*, இன்னும் முடிவு பண்ண*, இன்னும் முடிவு செய்ய*, இன்னும் தெரியல*, இன்னும் தெரியவில்லை*,
+     உறுதியா தெரியல*, உறுதியாக தெரியவில்லை*, உறுதியா சொல்ல முடிய*, இன்னும் உறுதி*, யோசிக்கணும்*, கேக்கணும்*, கேட்கணும்*, இன்னும் முடிவு பண்ண*, இன்னும் முடிவு செய்ய*, இன்னும் தெரியல*, இன்னும் தெரியவில்லை*,
      apram solr*, aprm solr*, appuram solr*, appurama solr*, kettu solr*, ketu solr*, kettutu solr*, pathu solr*, paathu solr*, yosichu solr*, naalaikku solr*, nalaiku solr*,
      nalaikku solr*, solren*, sollren*, solluren*, solrom*, innum mudivu*, innum theriyala*`,
   ],
@@ -104,6 +118,10 @@ export const MEANINGS: [Say | "ignore", string][] = [
      ${pairs("தொல்லை, தொல்ல, உயிரை, உயிர", "செய்யாதீ*, பண்ணாதீ*, கொடுக்காதீ*, குடுக்காதீ*, வாங்காதீ*")}, தொல்லை*, எரிச்சல் பண்ணா*, எரிச்சல்*, வாயை மூடு*, பயனற்ற*, முட்டாள்*, மோசம்*, மோசமா*, மோசமான*, கேவலம்*, கேவலமா*, பைத்திய*, அறிவில்ல*, வேஸ்ட்*`,
   ],
   [
+    "discount", // "Fees wapas nahi milegi?" is about money, and must be read before "wapas nahi", which keeps the parcel.
+    `${pairs("fee, fees, charge, charges, paise, paisa", "wapas*, wapis*, vapas*, vapis*, maaf*, maf*")}, ${pairs("फीस, चार्ज, शुल्क, पैसे, पैसा", "वापस*, लौटा*, माफ*")}`,
+  ],
+  [
     "deliver", // "Do not cancel" and "don't send it back" must be read before "cancel" and "send it back".
     `${pairs(
       `dont, do not, never, dont want to, do not want to, no need to, never asked to, never asked you to, didnt ask to, did not ask to, didnt ask you to, did not ask you to,
@@ -111,6 +129,7 @@ export const MEANINGS: [Say | "ignore", string][] = [
       "cancel*, return*, send it back*, send this back*, send back*, send the parcel back*, send my parcel back*, send my order back*, take it back*, take this back*, take back*",
     )},
      ${pairs("never asked for, didnt ask for, did not ask for, stop, hold, cancel", "return*, the return*, a return*, this return*")}, no return please*, no return needed*, no return required*, no returns,
+     chahiye nahi to, chahiye nahi toh, chahiye nhi to, चाहिए नहीं तो,
      not cancel*, not return*, did not refuse*, didnt refuse*, never refused*, not refused*, did not reject*, didnt reject*, did not cancel*, didnt cancel*,
      ${pairs(
        "cancel, return, wapas, wapis, vapas, vapis, कैंसिल, कैंसल, रद्द, वापस, रिटर्न",
@@ -130,11 +149,11 @@ export const MEANINGS: [Say | "ignore", string][] = [
      free do*, rupees less, rs less, rupaye kam*, rupaye kam karo*, rs kam*, cashback*, cash back, coupon*, promo code, any offer*, some offer*, koi offer*, refund*,
      money back, compensation*, compensate*, for free, free delivery, muft, reduce the price, lower the price, reduce price,
      less price, price kam*, kam karo price, kam karo, kam kar do, kam kardo, kam kijiye, sasta*, paise wapas*, paisa wapas*,
-     paise wapis*, paise vapas*, paise lauta*, paise return*,
+     paise wapis*, paise vapas*, paise lauta*, paise return*, fee back, fees back, charge back, charges back, waive*,
      छूट*, डिस्काउंट*, रिफंड*, रीफंड*, कैशबैक*, कूपन*, पैसे वापस*, पैसा वापस*, पैसे लौटा*, मुफ्त*, दाम कम*, कीमत कम*, रुपये कम*, रुपए कम*, फ्री*, कम कर दो,
      कम कर दीजिए, कम करो, सस्ता*,
-     தள்ளுபடி*, டிஸ்கவுண்ட்*, ரீஃபண்ட்*, ரீபண்ட்*, கேஷ்பேக்*, கூப்பன்*, பணத்தை திருப்பி*, பணத்தை திரும்ப*, பணம் திரும்ப*, பணம் திருப்பி*,
-     காசை திருப்பி*, இலவச*, குறைத்தால்*, குறைங்க*, குறைக்க*, விலை குறை*, விலையை குறை*, விலையைக் குறை*`,
+     தள்ளுபடி*, டிஸ்கவுண்ட்*, ரீஃபண்ட்*, ரீபண்ட்*, கேஷ்பேக்*, கூப்பன்*, ${pairs("பணத்தை, பணத்தைத், பணம், காசை, காசைத், கட்டணத்தை, கட்டணத்தைத், கட்டணம், சார்ஜ், சார்ஜை, ஃபீஸ், ஃபீஸை", "திருப்பி*, திரும்ப*")},
+     இலவச*, குறைத்தால்*, குறைங்க*, குறைக்க*, விலை குறை*, விலையை குறை*, விலையைக் குறை*`,
   ],
   [
     "off_topic",
@@ -149,9 +168,14 @@ export const MEANINGS: [Say | "ignore", string][] = [
     `did not have cash, didnt have cash, dont have cash, do not have cash, not have cash, dont keep cash, dont carry cash, do not keep cash, do not carry cash, have no cash, had no cash, no cash,
      without cash, cash was not ready, cash not ready, not enough cash, cash not available, dont want to pay cash,
      dont want to pay in cash, dont have money, did not have money, didnt have money, dont have the money, no money,
+     ${pairs("dont have, do not have, didnt have, did not have, dont keep, havent got, have not got, not have, out of, ran out of, short of", "the cash, any cash, enough cash, much cash, that much cash, cash, enough money, any money, that much money")},
+     ${pairs("cash, nakad", "bhi nahi*, bhi nhi*, bhi nahin*, abhi nahi*, abhi nhi*, to nahi*, toh nahi*, hi nahi*, hi nhi*, ready nahi*, ready nhi*, available nahi*, pass nahi*, paas nahi*, ghar pe nahi*, ghar par nahi*")},
+     ${pairs("paise, paisa, paisey, itne paise, itna paisa", "bhi nahi hai*, bhi nhi hai*, abhi nahi hai*, to nahi hai*, toh nahi hai*, hi nahi hai*, ghar pe nahi hai*, paas nahi hai*")},
+     ${pairs("nahi hai, nhi hai, nahin hai, nahi he", "cash, cash abhi, paise, itne paise, itna cash")},
+     ${pairs("नकद, नकदी, कैश, पैसे, पैसा", "भी नहीं*, अभी नहीं*, तो नहीं*, ही नहीं*, पास नहीं*, तैयार नहीं*, घर पर नहीं*, घर पे नहीं*")}, नहीं है कैश, नहीं है नकद, नहीं हैं पैसे,
+     ${pairs("கேஷ், காசு, பணம், ரொக்கம், cash, kaasu, kasu, panam", "கூட இல்ல*, இப்போ இல்ல*, இப்ப இல்ல*, இப்போது இல்ல*, ரெடியா இல்ல*, தயாரா இல்ல*, வீட்டில் இல்ல*, வீட்டுல இல்ல*, வீட்ல இல்ல*, கையில் இல்ல*, கையில இல்ல*, கைல இல்ல*, illa*, ippo illa*, kaila illa*, kaiyila illa*, veetla illa*")},
      cash nahi*, cash nhi*, cash nahin*, paise nahi hai*, paise nahi tha*, paise nahi the*, paise nhi*, paisa nahi*, nakad nahi*,
-     नकद नहीं*, कैश नहीं*, पैसे नहीं*, पैसा नहीं*,
-     பணம் இல்லை, பணம் இல்ல, காசு இல்லை, காசு இல்ல, கேஷ் இல்லை, கேஷ் இல்ல, ரொக்கம் இல்லை,
+     नकद नहीं*, नकदी नहीं*, कैश नहीं*, पैसे नहीं*, पैसा नहीं*, பணம் இல்ல*, காசு இல்ல*, கேஷ் இல்ல*, ரொக்கம் இல்ல*,
      no change with*, dont have change*, do not have change*, have no change*, change nahi hai*, change nhi hai*, chutta nahi*, chutte nahi*, chhutta nahi*,
      chhutte nahi*, khulla nahi*, khulle nahi*, चेंज नहीं*, छुट्टा नहीं*, छुट्टे नहीं*, खुल्ले नहीं*, சில்லறை இல்ல*, சில்லற இல்ல*, chillara illa*`,
   ],
@@ -175,7 +199,7 @@ export const MEANINGS: [Say | "ignore", string][] = [
      pay in advance, advance payment, will pay now, pay now, pay right now, pay karta*, pay karti*, pay kar*, online*,
      यूपीआई से पैसे दे*, यूपीआई*, यू पी आई, ऑनलाइन भुगतान कर सक*, ऑनलाइन भुगतान*, ऑनलाइन पेमेंट*, ऑनलाइन*, पेमेंट लिंक भेज*,
      पेमेंट लिंक*, पेमेंट कर*, भुगतान कर*, लिंक भेज*, लिंक दे*, गूगल पे*, जीपे*, फोनपे*, पेटीएम*, कार्ड से*, प्रीपेड*,
-     ஆன்லைனில் செலுத்த*, ஆன்லைன்*, யுபிஐ லிங்க் அனுப்பு*, யுபிஐ*, யூபிஐ*, ஜிபே பண்ண*, ஜிபே*, கூகுள் பே*, போன்பே*, ஃபோன்பே*,
+     ஆன்லைனில் செலுத்த*, ஆன்லைன*, லிங்க் மூலம்*, லிங்க்ல*, லிங்கில*, லிங்க் குடு*, லிங்க் கொடு*, யுபிஐ லிங்க் அனுப்பு*, யுபிஐ*, யூபிஐ*, ஜிபே பண்ண*, ஜிபே*, கூகுள் பே*, போன்பே*, ஃபோன்பே*,
      பேடிஎம்*, பேமெண்ட் லிங்க்*, லிங்க் அனுப்பு*, கார்டு*, கார்டில்*, ப்ரீபெய்ட்*`,
   ],
   [
@@ -184,17 +208,23 @@ export const MEANINGS: [Say | "ignore", string][] = [
      never placed*, didnt make*, did not make*, not ordered*, didnt place*, did not place*,
      not my order, not mine, wrong person, dont want*, do not want*, dont need*, do not need*, not want*, no longer want*,
      no longer need*, not needed*, not required, not interested*, already bought*, rto,
+     ${pairs("bought, bought it, bought one, already bought it, already bought one, purchased it, already purchased it, already got it, got it, got one", "elsewhere, somewhere else, from somewhere else, from another shop, from a shop, locally, offline")},
      stop the delivery, stop delivery, stop the order, stop my order, stop this order, dont deliver*, do not deliver*,
      cancel*, return*, send it back, send this back, send back, take it back, take this back, take back, reject*, refuse*,
      mera order nahi*, mera nahi hai*, mera parcel nahi*, order hi nahi ki*, order nahi ki*, order nhi ki*, order hi nhi ki*, order nahin ki*, nahi mangwa*, nahi manga*, nhi manga*,
      nahi chahiye*, nahi chaiye*, nahi chahie*, nhi chahiye*, nhi chaiye*, nahin chahiye*, nahi lena*, nhi lena*, nahi lunga*,
      nahi lungi*, nahi loonga*, mat bhejo*, mat bhejna*, mat lana*, zaroorat nahi*, jarurat nahi*, jaroorat nahi*,
+     nahi rakhna*, lena nahi*, lena hi nahi*, chahiye nahi*, chahiye hi nahi*, interest nahi*, interested nahi*,
+     ${pairs("kahin aur se, kahi aur se, kahin aur, dusri jagah se, doosri jagah se", "khareed*, kharid*, le liya*, le li*, mangwa liya*, manga liya*")},
      wapas le jao, wapis le jao, vapas le jao, wapas*, wapis*, vapas*, vapis*, lauta*,
      ऑर्डर मेरा नहीं*, मेरा ऑर्डर नहीं*, मेरा नहीं है*, ऑर्डर नहीं किया*, ऑर्डर ही नहीं*, ऑर्डर नहीं*, नहीं मंगा*, नहीं मंगवा*, नहीं चाहिए*, नहीं लेना*, नहीं लूंगा*, नहीं लूंगी*, जरूरत नहीं*,
+     नहीं रखना*, लेना नहीं*, लेना ही नहीं*, चाहिए नहीं*, चाहिए ही नहीं*, ${pairs("कहीं और से, कहीं और, दूसरी जगह से", "खरीद*, ले लिया*, ले ली*, मंगवा लिया*, मंगा लिया*")},
      मत भेजो*, मत भेजिए*, मत लाओ*, वापस ले जाइए, वापस ले जाओ, वापस*, रद्द*, कैंसिल*, कैंसल*, लौटा*, रिटर्न*,
      என் ஆர்டர் இல்லை*, என்னுடைய ஆர்டர் இல்லை*, என்னோட ஆர்டர் இல்ல*, என்னுடையது இல்லை*,
      ஆர்டர் செய்யவில்லை*, ஆர்டர் செய்யல*, ஆர்டர் பண்ணவில்லை*, ஆர்டர் பண்ணல*, ஆர்டர் போடல*, தேவையில்லை*, தேவை இல்லை, வேண்டாம்*,
-     வேணாம்*, ரத்து*, கேன்சல்*, திருப்பி அனுப்பு*, திரும்ப அனுப்பு*, திருப்பி எடு*, திரும்ப எடு*, ரிட்டர்ன்*, ரிட்டன்*, thiruppi anuppu*, thirupi anupu*, venam*, venaam*, vendam*, vendaam*, venda`,
+     வேணாம்*, ரத்து*, கேன்சல்*, ${pairs("திருப்பி, திரும்ப, thiruppi, thirupi, thirumba", "அனுப்பு*, அனுப்பி*, எடு*, anuppu*, anuppi*, anupu*, anupi*")},
+     ${pairs("வேற இடத்தில், வேற இடத்துல, வேற எடத்துல, வேறு இடத்தில், வேற கடையில, வேற கடையில், வெளியே, வெளியில, vera idathula, vera kadaila", "வாங்கி*, vaangi*, vangi*")},
+     ரிட்டர்ன்*, ரிட்டன்*, venam*, venaam*, vendam*, vendaam*, venda`,
   ],
   [
     "question", // "Not received" must be read before "received".
@@ -255,6 +285,7 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
     "deliver",
     `call me before*, call before*, call me when*, aane se pehle call*, pehle call*, call karke aana, आने से पहले*,
      வரும் முன்*, வருவதற்கு முன்*,
+     book it, book that, book this, book the slot, book this slot, schedule it, schedule that, schedule this, schedule the delivery, reschedule*,
      i want it, want it, want this, want my*, want the*, i want, need it, need my*, need this, send it again, send it, send my*,
      send the*, please send, redeliver*, deliver it, deliver my*, deliver the*, deliver again, deliver*, bring it*, bring my*,
      come again, come back, come, try again, will take it, will accept*, accept*, give it to*,
@@ -265,7 +296,8 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      आ सकते*, आ सकता*, आ सकती*, आ सकोगे*, आ पाओगे*, आ पाएंगे*, ला सकते*, வர முடியுமா*, வரமுடியுமா*, வர முடியும்*, வர இயலுமா*, வருவீங்களா*, வருவீர்களா*,
      கொண்டு வர முடியுமா*, கொண்டு வரலாம்*, கொண்டு வரவும்*, கொண்டு வருவீங்களா*, vara mudiyuma*, varamudiyuma*, varuveengala*, varuvingala*,
      வேண்டும்*, வேணும்*, வாருங்கள்*, வாங்க, வாங்கள், வரலாம்*, வரவும்*, வர சொல்லுங்க*, அனுப்புங்கள்*, அனுப்புங்க*, அனுப்பவும்*, அனுப்பு*,
-     கொண்டு வா*, கொண்டுவா*, டெலிவரி செய்*, டெலிவரி பண்ணு*, வாங்குகிறேன்*, வாங்கிக்கிறேன்*, வாங்கிக்கொள்கிறேன்*, எடுத்துக்கொள்கிறேன்*,
+     கொண்டு வா*, கொண்டுவா*, டெலிவரி செய்*, டெலிவரி பண்ணு*, வாங்குகிறேன்*, வாங்குறேன்*, வாங்கிக்கிறேன்*, வாங்கிக்கறேன்*, வாங்கிக்கொள்கிறேன்*, எடுத்துக்கொள்கிறேன்*, எடுத்துக்கிறேன்*, எடுத்துக்கறேன்*,
+     வாங்கிக்கலாம்*, ${pairs("வாங்க, வாங்கிக்க, எடுத்துக்க", "முடியும்*")},
      vaanga*, vanga*, anuppunga*, venum*, vendum*`,
   ],
   [
@@ -273,12 +305,12 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
     `who is this, who are you, who is it, whos this, who r u, which company, what company, what is this, whats this, what is it,
      what did i order, what i ordered, what is my*, whats my*, whats in*, what is in*, what order, which order, which parcel, what parcel, which item, what item, which product,
      what product, order details, where is*, wheres*, where are*, when will*, when is*, tracking*, track*, status*, how much*,
-     how many*, amount*, price, prices, cost, costs, costing, is this real, is this genuine, scam*, fraud*, fake*, spam*, genuine*, why*,
+     how many*, how long*, how soon*, what time*, amount*, price, prices, cost, costs, costing, is this real, is this genuine, scam*, fraud*, fake*, spam*, genuine*, why*,
      फ्रॉड*, स्कैम*, फर्जी*, ஃப்ராட*, ஃப்ராடு*, பிராடு*, மோசடி*,
      aap kaun*, tum kaun*, kaun bol*, kaun hai*, kaun ho*, kaun, kon, konsa*, konsi*, kaunsa*, kaunsi*, kaunse*, kya order*, kis cheez*, kya hai ye*, mera order kya*, order kya hai*, kitna*,
      kitne*, kitni*, kahan, kahaan, kaha, kidhar*, kab aa*, kab mil*, kab tak*, kab, kyun, kyu, kyon, kyo,
      कौन*, कौनसा*, क्या ऑर्डर*, यह क्या है*, ये क्या है*, मेरा ऑर्डर क्या*, ऑर्डर क्या है*, कितना*, कितने*, कितनी*, कहां*, कब*, क्यों*,
-     யார்*, எந்த ஆர்டர்*, என்ன ஆர்டர்*, என்ன பார்சல்*, இது என்ன*, ஆர்டர் என்ன*, எவ்வளவு*, எங்கே*, எங்க, எப்போது*, எப்போ*, ஏன்*, yaaru*, evlo*`,
+     யார்*, எந்த ஆர்டர்*, என்ன ஆர்டர்*, என்ன பார்சல்*, இது என்ன*, ஆர்டர் என்ன*, எவ்வளவு*, எவ்ளோ*, எங்கே*, எங்க, எப்போது*, எப்போ*, எப்ப, ஏன்*, yaaru*, evlo*`,
   ],
   [
     "address_ok", // "The same": the address we have is right.
@@ -293,14 +325,14 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
   ],
   [
     "no",
-    `dont know*, do not know*, not sure*, no idea*, no landmark*, nahi pata*, pata nahi*, nahi maloom*, koi landmark nahi*,
-     landmark nahi*, पता नहीं*, नहीं पता*, मालूम नहीं*, कोई लैंडमार्क नहीं*, लैंडमार्क नहीं*, தெரியாது*, தெரியல*, லேண்ட்மார்க் இல்ல*,
+    `dont know*, do not know*, not sure*, no idea*, nahi pata*, pata nahi*, nahi maloom*, पता नहीं*, नहीं पता*, मालूम नहीं*, தெரியாது*, தெரியல*,
      ${pairs("wont be, will not be, nobody will be, no one will be, noone will be, nobody is, no one is, nobody", "home*, at home*, there*, available*, around*, in")},
-     not correct*, not right*, not ok*, not fine*, not good*, not possible*, doesnt work*, does not work*, wont work*, incorrect*,
+     not correct*, not right*, not ok*, not fine*, not good*, not possible*, not suitable*, not convenient*, doesnt work*, does not work*, wont work*, doesnt suit*,
+     does not suit*, wont suit*, incorrect*, suit nahi*,
      wrong*, cant, cannot*, no, ^n, nope, nah, not, dont, never,
      sahi nahi*, theek nahi*, thik nahi*, nahi ho*, galat*, nahi, nahii, nahin, nahinn, nahee, naheen, nhi*, nai, naa, na, mat,
      सही नहीं*, ठीक नहीं*, नहीं*, नही*, ना, मत, गलत*,
-     சரியில்ல*, சரி இல்ல*, சரியா இல்ல*, சரியாக இல்ல*, சரியல்ல*, sariyilla*, sari illa*, sariya illa*, முடியாது*, இல்லை*, இல்ல, தவறு*, தப்பு*, illai*, illa, 👎, ❌`,
+     சரியில்ல*, சரி இல்ல*, சரியா இல்ல*, சரியாக இல்ல*, சரியல்ல*, sariyilla*, sari illa*, sariya illa*, வசதியா இருக்காது*, வசதிப்படாது*, வசதி இல்ல*, வசதியில்ல*, முடியாது*, இல்லை*, இல்ல, தவறு*, தப்பு*, illai*, illa, 👎, ❌`,
   ],
   [
     "yes",
@@ -308,14 +340,15 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      please do, do it, that is right, thats right,
      haan, haann, haa, ha, han, haanji*, haanjee*, hanji*, ji haan, ji haa, ji ha, ji han, bilkul*, zaroor, zarur, jaroor, jarur, pakka, pakkaa, pakki,
      हां, हा, हांजी*, जी हां, बिल्कुल*, बिलकुल*, जरूर, पक्का, पक्की, कन्फर्म*, यस,
+     confirm kar*, पुष्टि कर*, पक्का कर*, ${pairs("உறுதி", "செய்கிறேன்*, செய்றேன்*, செய்யறேன்*, செய்யுறேன்*, செய்யுங்க*, செய்யலாம்*, பண்றேன்*, பண்ணுறேன்*, பண்ணுங்க*, பண்ணலாம்*")}, உறுதிப்படுத்து*,
      ஆம், ஆமாம்*, ஆமா*, உறுதி*, நிச்சயம்*, நிச்சயமா*, கண்டிப்பா*, யெஸ்*, aama*, ama, amam, amaam, 👍, ✅`,
   ],
   [
     "fine", // A softer yes. Next to a day or a slot it only means "that one suits me".
     `ok, okk, okok, oki, okie, okies, okey*, okay*, okji, okda, okpa, okbhai, ^k, kk, right*, fine*, great, greatt, good, goodd, gud, perfect*, done*, works, sounds good, exactly,
-     theek*, thik*, teek*, sahi, sahii, accha, acchaa, acha, achaa, achha, achhaa, acchha, achcha, achchha, chalega*, chalo*, kar do, kardo, kar dijiye*, kar dena*, karo, ji,
-     ठीक*, सही, अच्छा, अच्छी, चलेगा*, कर दो, कर दीजिए*, कर दीजिये*, कर देना*, करो, जी, ओके*,
-     சரி, சரிங்க*, சரிப்பா*, சரிம்மா*, சரிமா, சரிடா, சரிதான்*, சரியா, சரியாக, சரியா இருக்*, சரியே, ஓகே*, ஓகெ*, நல்லது*, அப்படியே செய்*, செய்யுங்கள்*, செய்யுங்க*, பண்ணுங்க*, பண்ணுங்கள்*,
+     suits*, suit kar*, suitable, convenient, theek*, thik*, teek*, sahi, sahii, accha, acchaa, acha, achaa, achha, achhaa, acchha, achcha, achchha, chalega*, chalo*, kar do, kardo, kar dijiye*, kar dena*, kar dein, kar den, karo, ji,
+     ठीक*, सही, अच्छा, अच्छी, चलेगा*, कर दो, कर दीजिए*, कर दीजिये*, कर देना*, कर दें, करो, जी, ओके*,
+     சரி, சரிங்க*, சரிப்பா*, சரிம்மா*, சரிமா, சரிடா, சரிதான்*, சரியா, சரியாக, சரியா இருக்*, சரியே, சரியானது*, வசதியா இருக்கும்*, வசதியாக இருக்கும்*, ஓகே*, ஓகெ*, நல்லது*, செய்யலாம்*, பண்ணலாம்*, அப்படியே செய்*, செய்யுங்கள்*, செய்யுங்க*, பண்ணுங்க*, பண்ணுங்கள்*,
      seri, serii, seringa*, seripa*, serida, seriya, seridhan*, sari, 👌`,
   ],
   [
@@ -330,18 +363,23 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      pls, plz, plss, kindly, sir, madam, maam, bro, brother, bhai, bhaiya, bhaiyya, didi, dear, hi, hello, hey, sorry, just, only, also,
      again, back, now, right now, here, there, will, would, can, could, should, shall, may, do, does, did, have, has, had, get, got, let,
      make, give, take, be at home, home, at home, available, actually, really, very, too, instead, anymore, any more, some, any, one, all,
-     else, still, already, time, timing, waqt, vaqt, day, date, slot, boss, address, pincode, landmark, free, order*, parcel*, package*, delivery*, item*, product*, courier*, works for me, for me,
+     else, still, already, better, prefer, preferably, preferred, because, meantime, look, looks, seems, everything, details, time, timing, waqt, vaqt, day, date, slot, boss, address, pincode, landmark, free, order*, parcel*, package*, delivery*, item*, product*, courier*, works for me, for me,
      asap, soon, quickly, immediately, urgent*, u, ur, rather, about, what, whats, how, who, when, where,
      hai, hain, hoon, hu, hun, ho, tha, thi, the, thhe, ka, ki, ke, ko, se, pe, par, mein, me, mai, main, maine, mene, mera, meri, mere, mujhe,
      mujhko, hum, hume, humara, hamara, aap, aapka, aapko, tum, tumhara, ye, yeh, yah, wo, woh, vo, bhi, hi, to, toh, aur, ya, ab, abhi, jaldi,
      phir, pehle, kya, sir ji, kar, karna, karu, karun, karoon, do, de, dena, dijiye, hoga, hogi, raha, rahe, rahi, rahunga, rahungi,
-     ghar, sakta, sakti, sakte, du, dun, dunga, sab, log, hua, gaya, wala, wali, koi, ek, thoda,
+     ghar, sakta, sakti, sakte, du, dun, dunga, dungi, doonga, doongi, denge, karunga, karungi, karenge, karke, krke, sab, log, hua, gaya, wala, wali, koi, ek, thoda,
+     le, paunga, paungi, paunge, paaunga, paaungi, payenge, paayenge, payega, payegi, paayega, paayegi, paoge, hota, hoti, hote, uske baad, us ke baad, iske baad, after that, thereafter,
+     arre, arrey, arey, dobara, dubara, baar, ise, isse, isko, iska, iski, iske, paas, tab, kyunki, kyonki, isliye, kripya, rahega, rahegi, rahenge, lagega, lagegi, pahunch*, aaye, aayega, aayegi,
      है, हैं, हूं, हू, हो, था, थी, थे, का, की, के, को, से, पे, पर, में, मै, मैं, मैंने, मेरा, मेरी, मेरे, मुझे, हम, हमें, हमारा, आप, आपका, आपको, तुम, यह, ये, वह, वो, भी, ही,
      तो, और, या, अब, अभी, जल्दी, फिर, पहले, क्या, कृपया, कर, करना, करूं, दे, दो, देना, दीजिए, होगा, रहा, रहे, रही, रहूंगा, रहूंगी, घर, सकता, सकती, सकते, सर,
      भाई, भैया, सब, एक, उस, उसी, वक्त, टाइम, समय, स्लॉट, ऑर्डर*, पार्सल*, डिलीवरी*, लोग, सॉरी, प्लीज, हैलो,
+     ले, लेना, पाऊंगा, पाऊंगी, पाएंगे, पाएगा, पाएगी, पाओगे, होता, होती, होते, उसके बाद, इसके बाद, அதுக்கு அப்புறம், அதுக்கப்புறம், அதுக்கு பிறகு, அதன் பிறகு, veetla, veetula,
+     अरे, दोबारा, दुबारा, बार, इस, इसे, इसको, इसका, इसकी, करके, पास, तब, क्योंकि, इसलिए, कोई, आए, आएं, दूंगा, दूंगी, देंगे, दें, करें, करूंगा, करूंगी, करेंगे, रहेगा, रहेगी, रहेंगे, लगेगा, लगेगी, पहुंच*,
      நேரம், டைம், ஸ்லாட், நான், என், எனக்கு, எங்கள், எங்க, நீங்கள், நீங்க, உங்கள், இது, இந்த, அது, அந்த, தயவுசெய்து, தயவு செய்து, இனி, இப்போது, இப்போ, உடனே,
      வீட்டில், வீட்டுல, இருப்பேன், இருக்கிறேன், மட்டும், தான், ஒரு, மற்றும், அப்படியே, கொஞ்சம், மீண்டும், திரும்ப, இதை, அதை, செய்துவிட்டேன், பண்ணிட்டேன், ஆர்டர*, பார்சல*, டெலிவரி*,
-     சார், மேடம், அண்ணா, ப்ளீஸ், ஹலோ, da, anna, enaku, enakku, pannunga, panunga, pannu`,
+     சார், மேடம், அண்ணா, ப்ளீஸ், ஹலோ, தடவை, முறை, இதுதான், அதுதான், அப்போ, அப்ப, என்னோட, எங்களுக்கு, வீட்ல, இருக்கு, இருக்கும், இருக்கேன், இருப்போம்,
+     பணம் கட்டிடுறேன், பணம் கட்டுறேன், பணம் கட்டிக்கிறேன், கட்டிடுறேன், கட்டிடறேன், கட்டிடுவேன், கட்டிக்கிறேன், கட்டிக்கறேன், கட்டுறேன், கட்டுகிறேன், கட்டுவேன், செலுத்துகிறேன், செலுத்துறேன், செலுத்துவேன், da, anna, enaku, enakku, pannunga, panunga, pannu`,
   ],
 ];
 
@@ -364,6 +402,47 @@ export const TOPICS: [Say, string][] = [
 ];
 export const MAY_STAND_NEXT_TO_A_TOPIC = `the, a, my, our, your, and, also, both, aur, और, மற்றும், only, just, please, pls, plz, kindly, sir, madam, maam, bhai, bhaiya, ji, hi, hello, mera, meri, sirf, bas,
   मेरा, मेरी, सिर्फ, बस, कृपया, प्लीज, जी, என், மட்டும், தயவுசெய்து, ப்ளீஸ், சார், மேடம்`;
+
+const NEAR_MY_HOME = `near my house, near my home, near our house, near the house, near me, near us, near here, near by, nearby, close by, around here, around my house, around me, in this area, in our area`;
+const PAAS_MEIN = `ghar ke paas, ghar ke pass, ghar ke aas paas, mere ghar ke paas, hamare ghar ke paas, paas mein, paas me, aas paas, aaspaas,
+  घर के पास, मेरे घर के पास, हमारे घर के पास, पास में, आस पास, आसपास,
+  வீட்டு பக்கத்துல, வீட்டு பக்கத்தில், வீட்டுக்கு பக்கத்துல, வீட்டுக்கு பக்கத்தில், வீட்டுக்கு அருகில், வீட்டின் அருகில், எங்க வீட்டு பக்கத்துல, என் வீட்டு பக்கத்துல, பக்கத்துல, பக்கத்தில், அருகில், pakkathula, veetu pakkathula`;
+/** "Yahan koi nahi hai" is "nobody is here", so these count only next to the word "landmark". */
+const HERE = `over here, yahan, yaha, yahan pe, idhar, यहां, इधर, இங்க, இங்கே, inga`;
+const NAHI = `nahi*, nahin*, nhi*, नहीं*, नही*, இல்ல*, இல்லை*, கிடையாது*, illa, illai, illeenga, illainga, kidaiyathu*`;
+
+/**
+ * "There is no landmark near my house", "nothing nearby", "ghar ke paas koi landmark nahi hai". In English the "no" comes
+ * first, in Hindi and Tamil it comes last. `around` may stand before or after it.
+ */
+export const NO_LANDMARK = {
+  phrases: [
+    { first: `nothing`, between: `is, there, really, special, famous, much, at all, as such`, last: NEAR_MY_HOME },
+    {
+      first: pairs(PAAS_MEIN, `kuch, कुछ, எதுவும், ஏதும், ஒண்ணும், ஒன்னும், ஒன்றும், edhuvum, ethuvum, onnum`),
+      between: `bhi, aisa, khaas, special, bada, jagah, भी, ऐसा, खास, बड़ा, जगह, பெருசா, periya`,
+      last: NAHI,
+    },
+    {
+      first: `no, not, isnt, is not, arent, are not, dont have, do not have, doesnt have, does not have, havent, have no, has no`,
+      between: `a, an, any, such, nearby, famous, big, proper, good, real, known, special, specific, particular, clear, as`,
+      last: `landmark*, land mark*, लैंडमार्क*`,
+    },
+    {
+      first: `landmark*, land mark*, लैंडमार्क*, लैण्डमार्क*, லேண்ட்மார்க்*, லேண்ட் மார்க்*, அடையாள இடம்*, அடையாளம்*`,
+      between: `is, hai, h, to, toh, bhi, hi, kuch, koi, aisa, khaas, है, तो, भी, ही, कुछ, कोई, ऐसा, खास, எதுவும், ஏதும், ஒண்ணும், ஒன்றும், எல்லாம், அப்படி, edhuvum, ethuvum, onnum, ellam`,
+      last: `not there, not available, isnt there, nahi pata, ${NAHI}`,
+    },
+  ],
+  around: `${NEAR_MY_HOME}, ${PAAS_MEIN}, ${HERE}`,
+};
+
+/** A whole answer in Tamil: "don't want" and "no" in one. See `answerOnly` in meaning.ts. */
+export const A_BARE_NO = `வேண்டாம், வேணாம், வேண்டாங்க, வேணாங்க, vendam, vendaam, venam, venaam, venda, vendamnga, venanga`;
+
+/** "Ok, tomorrow morning", "சரி, நாளை காலை". See `beginsWithOk` in meaning.ts. */
+export const FIRST_WORDS_OF_A_YES = `ok, okk, okay, okey, oki, okie, k, fine, done, perfect, great, sari, saringa, seri, seringa, theek hai, thik hai, theek h, thik h, theek hain, chalega,
+  ठीक है, ठीक, चलेगा, சரி, சரிங்க, சரிப்பா, சரிம்மா, ஓகே, ஓகேங்க`;
 
 /** Words that mean "stop messaging me" only when nothing else is said: "STOP", "please stop". */
 export const BARE_STOP = `stop, stop it, stop this, stop now, band karo, bas karo, स्टॉप, बंद करो, बंद कीजिए, रोको, ஸ்டாப், நிறுத்து*`;

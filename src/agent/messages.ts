@@ -1,9 +1,10 @@
 import { env } from "@/lib/env";
-import type { WriteIntent } from "@/tms/types";
-import { dayInWords, slotInWords } from "./dates-in-words";
-import type { Language } from "./language";
-import { daysToOffer, type DeliverySlot } from "./slots";
+import { SLOTS, type WriteIntent } from "@/tms/types";
+import { dayInWords, slotInWords, slotName } from "./dates-in-words";
+import { LANGUAGES, type Language } from "./language";
+import { daysToOffer, slotsToOffer, type DeliverySlot, type RefusedTime } from "./slots";
 import type { Facts, Question } from "./state";
+import { IN_TONE } from "./tones";
 
 /**
  * Everything the agent can say. The code picks the messages (see decide.ts), and only these texts
@@ -27,13 +28,17 @@ interface Words {
   /** The pincode on file, or the one the customer typed. */
   pincode: string;
   when: string;
+  /** What we can offer: the days, and the times of day. */
   days: string;
+  times: string;
   lastDay: string;
   lines: string;
   link: string;
   contact: string;
+  /** The ones that the customer may write in. */
+  languages: string;
 }
-type Texts = Record<Language, (w: Words) => string>;
+export type Texts = Record<Language, (w: Words) => string>;
 
 const TEXTS = {
   // --- The first message: who we are, what happened, and how to stop ------------------------------
@@ -111,10 +116,10 @@ const TEXTS = {
   },
   /** Only when we had to guess the language. */
   any_language: {
-    en: () => "You can write in English, Hinglish, हिन्दी or தமிழ்.",
-    hinglish: () => "Aap English, Hinglish, हिन्दी ya தமிழ் mein likh sakte hain.",
-    hi: () => "आप English, Hinglish, हिन्दी या தமிழ் में लिख सकते हैं।",
-    ta: () => "நீங்கள் English, Hinglish, हिन्दी அல்லது தமிழில் எழுதலாம்.",
+    en: (w) => `You can write in ${w.languages}.`,
+    hinglish: (w) => `Aap ${w.languages} mein likh sakte hain.`,
+    hi: (w) => `आप ${w.languages} में लिख सकते हैं।`,
+    ta: (w) => `நீங்கள் ${w.languages} எழுதலாம்.`,
   },
 
   // --- Questions. Every one of them can be answered in one word or one line -----------------------
@@ -173,10 +178,10 @@ const TEXTS = {
     ta: () => "சரியான பின்கோடு என்ன? அது 6 இலக்கங்கள் கொண்டது.",
   },
   ask_day: {
-    en: (w) => `Which day and time suit you? We can come ${w.days}, in the morning, afternoon or evening.`,
-    hinglish: (w) => `Aapko kaunsa din aur time theek rahega? Hum ${w.days} aa sakte hain: subah, dopahar ya shaam.`,
-    hi: (w) => `आपको कौन सा दिन और समय ठीक रहेगा? हम ${w.days} आ सकते हैं: सुबह, दोपहर या शाम।`,
-    ta: (w) => `எந்த நாள், எந்த நேரம் உங்களுக்கு வசதி? நாங்கள் ${w.days} வரலாம்: காலை, மதியம் அல்லது மாலை.`,
+    en: (w) => `Which day and time suit you? We can come ${w.days}, in the ${w.times}.`,
+    hinglish: (w) => `Aapko kaunsa din aur time theek rahega? Hum ${w.days} aa sakte hain: ${w.times}.`,
+    hi: (w) => `आपको कौन सा दिन और समय ठीक रहेगा? हम ${w.days} आ सकते हैं: ${w.times}।`,
+    ta: (w) => `எந்த நாள், எந்த நேரம் உங்களுக்கு வசதி? நாங்கள் ${w.days} வரலாம்: ${w.times}.`,
   },
   ask_change: {
     en: () => "What should I change: the day, the time, the address or the payment?",
@@ -293,6 +298,13 @@ const TEXTS = {
     hi: () => "कोई बात नहीं, आप नकद दे सकते हैं।",
     ta: () => "பரவாயில்லை, நீங்கள் பணமாகவே தரலாம்.",
   },
+  /** For brands that do not want online payment. */
+  only_cash: {
+    en: () => "This order can only be paid in cash.",
+    hinglish: () => "Is order ka payment sirf cash mein ho sakta hai.",
+    hi: () => "इस ऑर्डर का भुगतान सिर्फ़ नकद में हो सकता है।",
+    ta: () => "இந்த ஆர்டருக்குப் பணமாக மட்டுமே செலுத்த முடியும்.",
+  },
   need_address: {
     en: () => "To bring it to you, our courier first needs the right address.",
     hinglish: () => "Parcel laane ke liye courier ko pehle sahi address chahiye.",
@@ -334,6 +346,13 @@ const TEXTS = {
     hinglish: (w) => `Maine hamari team ko bata diya hai. Koi aapko yahin likhega. Aap ${w.contact} par bhi likh sakte hain.`,
     hi: (w) => `हमारी टीम को बता दिया गया है। कोई आपको यहीं लिखेगा। आप ${w.contact} पर भी लिख सकते हैं।`,
     ta: (w) => `எங்கள் குழுவிடம் சொல்லிவிட்டேன். ஒருவர் உங்களுக்கு இங்கேயே எழுதுவார். ${w.contact} என்ற முகவரிக்கும் நீங்கள் எழுதலாம்.`,
+  },
+  /** For changes that the brand does not leave to the agent. */
+  team_decides: {
+    en: () => "Okay, I have passed this on to our team. They decide about it and will write to you here.",
+    hinglish: () => "Theek hai, maine ye hamari team ko bhej diya hai. Iska faisla team karegi, aur aapko yahin likhegi.",
+    hi: () => "ठीक है, यह हमारी टीम को भेज दिया गया है। इसका फ़ैसला टीम करेगी, और आपको यहीं लिखेगी।",
+    ta: () => "சரி, இதை எங்கள் குழுவிடம் தெரிவித்துவிட்டேன். இதை அவர்கள் முடிவு செய்து, உங்களுக்கு இங்கேயே எழுதுவார்கள்.",
   },
   only_these_languages: {
     en: () => "Sorry, I can only read English, Hindi and Tamil.",
@@ -426,9 +445,16 @@ export function write(parts: Part[], voice: Voice): string {
     .join("\n\n");
 }
 
+/** One text, in the tone of the brand. */
+function textOf(key: TextKey, voice: Voice, extra: Partial<Words> = {}): string {
+  const { language, facts } = voice;
+  const texts = IN_TONE[facts.policy.tone][key] ?? TEXTS[key];
+  return texts[language]({ ...wordsFor(voice), ...extra });
+}
+
 function sentences(part: Part, voice: Voice): string[] {
   const { language, facts } = voice;
-  const text = (key: TextKey, extra: Partial<Words> = {}) => TEXTS[key][language]({ ...wordsFor(voice), ...extra });
+  const text = (key: TextKey, extra?: Partial<Words>) => textOf(key, voice, extra);
 
   switch (part.say) {
     case "question":
@@ -463,8 +489,8 @@ function sentences(part: Part, voice: Voice): string[] {
 
 /** The text of a question comes from the same data as the changes that "yes" makes. */
 function ask(question: Question, voice: Voice): string {
-  const text = (key: TextKey, extra: Partial<Words> = {}) =>
-    TEXTS[key][voice.language]({ ...wordsFor(voice), ...extra });
+  const text = (key: TextKey, extra?: Partial<Words>) => textOf(key, voice, extra);
+  if (question.ask === "day") return text("ask_day", timesFor(voice, question.without));
   if (question.ask !== "yes_no") return text(`ask_${question.ask}`);
 
   const [first, ...others] = question.offer;
@@ -514,16 +540,42 @@ function wordsFor({ language, facts, now }: Voice): Words {
     awb: facts.awb,
     pincode: facts.address.pincode,
     when: facts.booked ? slotInWords(facts.booked, language, now) : "",
-    days: days.map((date) => dayInWords(date, language, now, true)).join(", "),
+    ...timesFor({ language, now }),
     lastDay: dayInWords(days.at(-1)!, language, now),
     lines: "",
     link: facts.paymentLink ?? "",
     contact: env().OPS_CONTACT,
+    languages: namesOf(facts.policy.languages, language),
+  };
+}
+
+const NAMES: Record<Language, string> = { en: "English", hinglish: "Hinglish", hi: "हिन्दी", ta: "தமிழ்" };
+const OR: Record<Language, string> = { en: "or", hinglish: "ya", hi: "या", ta: "அல்லது" };
+
+/** "English, Hinglish, हिन्दी or தமிழ்". Tamil comes last, and in a Tamil sentence it means "in Tamil". */
+function namesOf(languages: Language[], reader: Language): string {
+  const names = LANGUAGES.filter((one) => languages.includes(one)).map((one) => (one === "ta" && reader === "ta" ? "தமிழில்" : NAMES[one]));
+  return oneOf(names, reader);
+}
+
+/** "morning, afternoon or evening" */
+function oneOf(words: string[], language: Language): string {
+  const last = words.at(-1) ?? "";
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} ${OR[language]} ${last}` : last;
+}
+
+/** The days and the times of day that we can offer, without those that the customer has refused. */
+function timesFor({ language, now }: Pick<Voice, "language" | "now">, refused?: RefusedTime[]): Pick<Words, "days" | "times"> {
+  const open = slotsToOffer(now, refused);
+  const days = [...new Set(open.map(({ date }) => date))];
+  const times = SLOTS.filter((slot) => open.some((one) => one.slot === slot));
+  return {
+    days: days.map((date) => dayInWords(date, language, now, true)).join(", "),
+    times: oneOf(times.map((slot) => slotName(slot, language)), language),
   };
 }
 
 /** For tests and previews: one text with every gap filled. */
 export function preview(key: TextKey, voice: Voice, slot: DeliverySlot): string {
-  const when = slotInWords(slot, voice.language, voice.now);
-  return TEXTS[key][voice.language]({ ...wordsFor(voice), when, lines: "…" });
+  return textOf(key, voice, { when: slotInWords(slot, voice.language, voice.now), lines: "…" });
 }

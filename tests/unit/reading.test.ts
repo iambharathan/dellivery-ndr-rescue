@@ -202,8 +202,25 @@ describe("addresses", () => {
     ["Flat 302, Shanti Apartments, Sector 21, SBI ATM, 560038", "landmark", "Flat 302, Shanti Apartments, Sector 21 / SBI ATM / 560038"],
     ["B-17, Green Park Extension", "landmark", "B-17, Green Park Extension / - / -"],
     ["கோவில் அருகில்", "landmark", "- / கோவில் / -"],
-    ["there is no landmark", "landmark", "no"],
+    ["there is no landmark", "landmark", "no_landmark"],
     ["mujhe nahi pata", "landmark", "no"],
+    // These name none, also with "near my house" behind it. The "no" of the others is a part of the name.
+    ["no landmark near my house", "landmark", "no_landmark"],
+    ["nothing nearby", "landmark", "no_landmark"],
+    ["paas mein kuch nahi hai", "landmark", "no_landmark"],
+    ["घर के पास कोई लैंडमार्क नहीं है", "landmark", "no_landmark"],
+    ["எந்த லேண்ட்மார்க்கும் இல்லை", "landmark", "no_landmark"],
+    ["பக்கத்துல எதுவும் இல்ல", "landmark", "no_landmark"],
+    ["no famous place near my house", "landmark", "no"],
+    ["paas mein koi badi dukaan nahi hai", "landmark", "no"],
+    ["No 5 Gate", "landmark", "- / No 5 Gate / -"],
+    ["Nai Sarak", "landmark", "- / Nai Sarak / -"],
+    ["no near SBI ATM", "landmark", "no - / SBI ATM / -"],
+    ["near the temple not the mosque", "landmark", "- / the temple not the mosque / -"],
+    ["ek mandir hai paas mein", "landmark", "- / mandir / -"],
+    ["एक मंदिर है पास में", "landmark", "- / मंदिर / -"],
+    ["கோவில் இருக்கு பக்கத்துல", "landmark", "- / கோவில் / -"],
+    ["house number is 108", "landmark", "108 / - / -"],
     ["302", "house", "302 / - / -"],
     ["Flat 12B, 3rd floor", "house", "Flat 12B, 3rd floor / - / -"],
     ["same", "house", "address_ok"],
@@ -227,6 +244,11 @@ describe("addresses", () => {
     ["H.No. 12/3, Gali 4, near metro station, 110092. Come tomorrow morning", "+1 morning H.No. 12/3, Gali 4 / metro station / 110092"],
     ["pincode is not 110015, it is 110016", "no - / - / 110016"],
     ["landmark is wrong", "address_wrong"],
+    ["landmark galat nahi hai", "address_ok"],
+    ["Flat 302, Shanti Apartments, 400021, no landmark nearby", "no_landmark Flat 302, Shanti Apartments / - / 400021"],
+    // Nobody is here, and that is another thing.
+    ["yahan koi nahi hai", "no"],
+    ["இங்க யாரும் இல்ல", "no"],
   ])("%s", (text, expected) => {
     expect(understand(text)).toBe(expected);
   });

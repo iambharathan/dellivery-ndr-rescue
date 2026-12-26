@@ -113,6 +113,120 @@ describe("days we cannot deliver", () => {
   });
 });
 
+describe("a time that the customer has refused", () => {
+  const TOMORROW = "2026-12-26";
+  const MONDAY = "2026-12-28";
+
+  it.each([
+    ["Not tomorrow", "in the evening", "yes"],
+    ["kal nahi", "shaam ko", "haan"],
+    ["कल नहीं", "शाम को", "हाँ"],
+    ["நாளைக்கு வேண்டாம்", "மாலை", "ஆம்"],
+  ])("is not booked when they name only the other half later: %s, %s", (refusal, time, yes) => {
+    const chat = new PureChat().say(refusal);
+    expect(chat.last.state.question).toEqual({ ask: "day", without: [{ date: TOMORROW, slot: null }] });
+    expect(chat.text).toContain("28");
+    expect(chat.text).not.toContain("26");
+    expect(chat.say(time).say(yes).sent).toEqual([monday("evening")]);
+  });
+
+  it("is left out of our own proposal", () => {
+    expect(new PureChat().say("Any day except tomorrow").say("yes").sent).toEqual([monday("morning")]);
+    // The last attempt was in the evening, so we would suggest the morning.
+    const chat = new PureChat({ failedAt: new Date("2026-12-25T18:00:00+05:30") }).say("Mornings are difficult for me");
+    expect(chat.text).toContain("in the afternoon or evening.");
+    expect(chat.say("tomorrow").say("yes").sent).toEqual([saturday("afternoon")]);
+  });
+
+  it("is left out after a new address, and in the reminder", () => {
+    const address = new PureChat({ reasonCode: "ADDRESS_ISSUE" }).say("Flat 302, Shanti Apartments, near SBI ATM, 400021, but not tomorrow").say("yes");
+    expect(address.say("yes").sent).toMatchObject([{ action: "address" }, monday("morning")]);
+
+    const chat = new PureChat().say("Not tomorrow").say("today evening");
+    chat.now = new Date("2026-12-26T09:30:00+05:30");
+    chat.last = remind({ state: chat.last.state, facts: chat.facts, now: chat.now });
+    expect(chat.last.state.question).toMatchObject({ offer: [monday("evening")] });
+  });
+
+  it.each(["Not on Monday", "Yes, but not in the morning", "not tomorrow morning", "I am not at home in the afternoon"])(
+    "leaves our offer open when it is another time: %s",
+    (text) => {
+      const chat = new PureChat();
+      const { question } = chat.last.state;
+      chat.say(text);
+      expect(chat.last).toMatchObject({ rule: "another time does not suit", changes: [], state: { question } });
+      expect(chat.say("yes").sent).toEqual([saturday("evening")]);
+    },
+  );
+
+  it("changes only the day, when the offer has more in it", () => {
+    const chat = new PureChat({ reasonCode: "ADDRESS_ISSUE" }).say("Flat 302, Shanti Apartments, near SBI ATM, 400021. Come tomorrow evening");
+    expect(chat.last.state.question).toMatchObject({ offer: [{ action: "address" }, saturday("evening")] });
+    expect(says(chat.say("not tomorrow"))).toEqual(["day"]);
+    expect(chat.say("morning").say("yes").sent).toMatchObject([{ action: "address", line1: "Flat 302, Shanti Apartments" }, monday("morning")]);
+    // The question was: deliver it tomorrow, or send it back?
+    expect(says(new PureChat({ reasonCode: "CUSTOMER_REFUSED" }).say("not tomorrow"))).toEqual(["day"]);
+  });
+
+  it("suits them after all when they name it themselves", () => {
+    expect(new PureChat().say("Not tomorrow").say("ok, tomorrow morning is fine").say("yes").sent).toEqual([saturday("morning")]);
+    expect(new PureChat().say("Not in the evening").say("tomorrow").say("evening").say("yes").sent).toEqual([saturday("evening")]);
+  });
+
+  it("when no day is left, says how long we can wait, and asks whether we should bring it at all", () => {
+    const chat = new PureChat().say("Not tomorrow").say("Not on Monday");
+    expect(says(chat)).toEqual(["too_far", "yes_no"]);
+    expect(chat.last.state.question).toMatchObject({ orReturn: true, offer: [saturday("evening")] });
+    expect(chat.say("no").last.state.question).toMatchObject({ offer: [{ action: "rto" }] });
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("is never proposed again, whatever they say in between", () => {
+    const refusals: [string, { date?: string; slot?: string }][] = [
+      ["not tomorrow", { date: TOMORROW }],
+      ["Monday ko nahi", { date: MONDAY }],
+      ["not in the morning", { slot: "morning" }],
+      ["शाम को नहीं", { slot: "evening" }],
+      ["not tomorrow evening", { date: TOMORROW, slot: "evening" }],
+      ["மதியம் வேண்டாம்", { slot: "afternoon" }],
+    ];
+    const wishes: [string, { date?: string; slot?: string }][] = [
+      ["kal", { date: TOMORROW }],
+      ["on Monday", { date: MONDAY }],
+      ["morning", { slot: "morning" }],
+      ["शाम को", { slot: "evening" }],
+      ["Monday afternoon", { date: MONDAY, slot: "afternoon" }],
+    ];
+    const others = ["yes", "no", "hello", "who is this?", "any time", "another day please", "can I get a discount?", "I want it", "hmm hmm"];
+    const covers = (out: { date?: string; slot?: string }, slot: { date?: string; slot?: string }) =>
+      (!out.date || out.date === slot.date) && (!out.slot || out.slot === slot.slot);
+
+    for (let seed = 1; seed <= 2_000; seed++) {
+      const pick = random(seed);
+      const chat = new PureChat({ failedAt: new Date(`2026-12-25T${pick(2) ? "11" : "18"}:00:00+05:30`) });
+      const story: string[] = [];
+      let out: { date?: string; slot?: string }[] = [];
+      for (let turn = 0; turn < 7 && chat.last.status === "open"; turn++) {
+        const kind = pick(3);
+        const [text, time] = kind === 0 ? refusals[pick(refusals.length)]! : kind === 1 ? wishes[pick(wishes.length)]! : [others[pick(others.length)]!, null];
+        if (kind === 0) out.push(time!);
+        if (kind === 1) out = out.filter((one) => !covers(one, time!));
+        story.push(text);
+        chat.say(text);
+        const { question } = chat.last.state;
+        const slot = question?.ask === "yes_no" && question.offer.find((change) => change.action === "reattempt");
+        const possible = [TOMORROW, MONDAY]
+          .flatMap((date) => ["morning", "afternoon", "evening"].map((time) => ({ date, slot: time })))
+          .filter((one) => kind !== 1 || covers(time!, one));
+        const somethingIsLeft = possible.some((one) => !out.some((refused) => covers(refused, one)));
+        // "Evening" after they have refused every evening: all we can do is ask about one of those.
+        if (!somethingIsLeft) break;
+        if (slot) expect(out.filter((refused) => covers(refused, slot)), `seed ${seed}: ${story.join(" | ")}`).toEqual([]);
+      }
+    }
+  });
+});
+
 describe("address problems", () => {
   const addressChat = (courierRemark = "") => new PureChat({ reasonCode: "ADDRESS_ISSUE", courierRemark });
   const full = "The address is wrong. It is Flat 302, Shanti Apartments, near SBI ATM, pincode";
@@ -191,6 +305,49 @@ describe("address problems", () => {
     ["Pincode mismatch", "it is 400021", { line1: "108, Civil Lines", pincode: "400021" }],
   ])("%s: asks only for that part", (remark, answer, expected) => {
     expect(addressChat(remark).say(answer).say("yes").sent).toMatchObject([expected]);
+  });
+
+  describe("when there is no landmark", () => {
+    const onFile = { action: "address", line1: "108, Civil Lines", landmark: null, city: "Mumbai", pincode: "400013" };
+    const waysToSayIt = ["no landmark near my house", "ghar ke paas koi landmark nahi hai", "कोई लैंडमार्क नहीं है", "லேண்ட்மார்க் இல்லை"];
+
+    it.each(waysToSayIt)("goes on without one, and does not take it for a no when they say it again: %s", (text) => {
+      const chat = addressChat("Could not locate, landmark needed").say(text);
+      expect(chat.last.state.question).toMatchObject({ ask: "yes_no", offer: [onFile] });
+      chat.say(text);
+      expect(chat.last).toMatchObject({ rule: "there is no landmark", state: { question: { offer: [onFile] } } });
+      expect(chat.say("yes").sent).toMatchObject([onFile]);
+    });
+
+    it("keeps the rest of the message", () => {
+      const evening = { action: "reattempt", date: "2026-12-26", slot: "evening" };
+      expect(addressChat("Could not locate, landmark needed").say("No landmark. Come tomorrow evening").say("yes").sent).toMatchObject([onFile, evening]);
+      expect(addressChat("Could not locate, landmark needed").say("No, come tomorrow evening").say("yes").sent).toMatchObject([onFile, evening]);
+    });
+
+    it("does not ask for one after that", () => {
+      const chat = addressChat().say("Flat 9, Rose Apartments, 400013. There is no landmark");
+      expect(chat.last.state.question).toMatchObject({ offer: [{ line1: "Flat 9, Rose Apartments", landmark: null, pincode: "400013" }] });
+      expect(says(addressChat().say("no landmark here"))).toEqual(["house"]);
+    });
+
+    it("is no answer to a question about something else", () => {
+      const chat = new PureChat({ reasonCode: "CUSTOMER_NOT_REACHABLE" });
+      const { question } = chat.last.state;
+      expect(chat.say("there is no landmark here").last.state.question).toEqual(question);
+      expect(chat.say("yes, there is no landmark").sent).toMatchObject([{ action: "reattempt" }]);
+    });
+
+    it("is a no to an address that has one", () => {
+      const chat = addressChat().say("Flat 9, Rose Apartments, near SBI ATM, 400013").say("yes, but there is no landmark");
+      expect(chat.sent).toEqual([]);
+      expect(chat.last.state.question).toMatchObject({ offer: [{ line1: "Flat 9, Rose Apartments", landmark: null }] });
+    });
+  });
+
+  it("does not write the house number twice when they repeat the one we have", () => {
+    expect(addressChat("Address incomplete, house number missing").say("house number is 108").say("no").say("yes").sent).toMatchObject([{ line1: "108, Civil Lines" }]);
+    expect(addressChat("Address incomplete, house number missing").say("Flat 12B").say("no").say("yes").sent).toMatchObject([{ line1: "Flat 12B, 108, Civil Lines" }]);
   });
 
   it.each([

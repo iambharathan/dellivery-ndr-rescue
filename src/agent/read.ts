@@ -1,6 +1,6 @@
 import { detectLanguage } from "./language";
 import { findMeaning } from "./meaning";
-import { readAddress, type AddressQuestion } from "./read-address";
+import { readAddress, saysThereIsNone, type AddressQuestion } from "./read-address";
 import type { Reading, Say } from "./reading";
 
 /**
@@ -22,15 +22,35 @@ export function read(
   } = {},
 ): Reading {
   const { address, rest } = readAddress(text, asked);
-  const { says, softYes, day, slot, unread } = findMeaning(rest, names);
-  return tidy({ language: detectLanguage(text), says: [...says], day, slot, address, unread }, { softYes });
+  const reading = hear(rest, names, { address, language: detectLanguage(text) });
+  const isRead = reading.says.some((say) => say === "no_landmark" || say === "address_ok" || say === "address_wrong");
+  if (asked === "landmark" && !address && !isRead && saysThereIsNone(text)) return { ...reading, says: including(reading.says, "no") };
+  return endsWithYes(text, names) ? { ...reading, says: including(reading.says, "yes"), unread: [], endsWithYes: true } : reading;
 }
+
+function hear(text: string, names: string[], known: Pick<Reading, "address" | "language"> = { address: null, language: null }): Reading {
+  const { says, softYes, beginsWithOk, ...heard } = findMeaning(text, names);
+  return tidy({ ...known, ...heard, says: [...says] }, { softYes, beginsWithOk });
+}
+
+/**
+ * "How long will it take? Yes, send it back": they ask us something, and then they answer our question. The words
+ * of theirs that we do not know are part of what they ask, so they do not make the yes less clear.
+ */
+function endsWithYes(text: string, names: string[]): boolean {
+  const [, question = "", answer = ""] = text.match(/^(.*[?？])([^?？]*[\p{L}\p{N}][^?？]*)$/su) ?? [];
+  if (!answer) return false;
+  const { says, unread } = hear(answer, names);
+  return says.includes("yes") && unread.length === 0 && !hear(question, names).says.includes("no");
+}
+
+const including = (says: Say[], say: Say) => [...new Set([...says, say])].sort();
 
 /**
  * Settles what belongs together and what contradicts itself. Both readers need it: these rules, and
  * the AI for the messages that the rules cannot read.
  */
-export function tidy(heard: Reading, { softYes = false } = {}): Reading {
+export function tidy(heard: Reading, { softYes = false, beginsWithOk = false } = {}): Reading {
   const { address } = heard;
   let { unread } = heard;
   const says = new Set(heard.says);
@@ -49,12 +69,16 @@ export function tidy(heard: Reading, { softYes = false } = {}): Reading {
   if (has("pay_online")) says.delete("no_cash");
   // "When will it come?" and "Why did nobody come?" are questions, not a yes or a no.
   if (has("question") && !hasDetails) for (const say of ["deliver", "no"] as const) says.delete(say);
-  // "Wrong number, it is 45": they mean the number of the house.
-  if (address) for (const say of ["address_wrong", "wrong_number"] as const) says.delete(say);
+  // "Wrong number, it is 45": they mean the number of the house. "Mil gaya. Flat 302 ...": they have found the address.
+  if (address) for (const say of ["address_wrong", "wrong_number", "received"] as const) says.delete(say);
+  // "No? Then give me a discount": the no is part of the bargaining.
+  if (has("discount")) says.delete("no");
   // "Yes, but in the evening": now we know what to change.
   if (hasDetails || has("pay_online", "address_wrong", "return")) says.delete("change");
   // "Ok" or "kar do" is a yes on its own. In "cancel kar do" or "tomorrow is ok" it is not.
   if (softYes && !hasDetails && [...says].every((say) => say === "thanks")) says.add("yes");
+  // "Ok, tomorrow morning": also one, if that is what we have offered. `decide` compares the two.
+  if (beginsWithOk && [...says].every((say) => ["thanks", "deliver"].includes(say))) says.add("yes");
   if (has("yes") && has("no")) {
     says.delete("yes");
     // "Yes, the address is right, but not at that time": the yes was for the address, and the no stands.

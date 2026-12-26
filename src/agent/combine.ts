@@ -1,6 +1,6 @@
 import { isOtherScript } from "./language";
 import { tidy } from "./read";
-import type { Reading, Say } from "./reading";
+import type { DayRef, Reading, Say, Time } from "./reading";
 import type { Question } from "./state";
 
 /**
@@ -25,8 +25,17 @@ export function needsSecondReader(rules: Reading, text: string): boolean {
   if (rules.says.includes("opt_out")) return false;
   // Telugu, for example: the masking hides every word of it, so there is nothing left to read.
   if (rules.unread.some(isOtherScript)) return false;
-  // Addresses come in more shapes than any rule knows, so there the AI always has a look.
-  return rules.unread.length > 0 || rules.address !== null;
+  // Addresses come in more shapes than any rule knows, so there the AI always has a look. And where somebody
+  // names two days, or a time that does not suit them, it takes more than words to see which one they want.
+  return rules.unread.length > 0 || rules.address !== null || namesTwoTimes(rules);
+}
+
+function namesTwoTimes({ times }: Reading): boolean {
+  if (!times) return false;
+  const { days, slots, refused } = times;
+  const twoDays = days.some((day) => days.some((other) => other.kind === day.kind && !isSameDay(day, other)));
+  const twoSlots = new Set(slots.filter((slot) => slot !== "any")).size > 1;
+  return twoDays || twoSlots || (refused.length > 0 && days.length + slots.length > 0);
 }
 
 /**
@@ -37,15 +46,23 @@ export function needsSecondReader(rules: Reading, text: string): boolean {
 export function combine(rules: Reading, ai: SecondReading | null, question: Question | null): Reading {
   if (!ai?.isSure || rules.says.includes("opt_out")) return rules;
 
+  const isMistaken = isMistakenAboutTheTime(rules, ai);
+  if (isMistaken && !rules.day && !rules.slot) return rules;
+
   const says = new Set(ai.says);
   const wants = says.has("yes") || says.has("deliver") || says.size === 0;
   // "Tomorrow evening pls" is no yes to Monday morning. If the AI has missed the day, the rules have not.
   const missedTheDay = wants && !ai.day && (!ai.slot || ai.slot === rules.slot);
-  const { day, slot } = missedTheDay ? rules : ai;
+  const { day, slot } = missedTheDay || isMistaken ? rules : ai;
 
   if (agreesToReturn(question, says) && !isCertain(rules, ai)) return rules;
   // "Hold it, but message me the new date": somebody who waits for our answer does not want silence.
   if (says.has("change") || says.has("not_yet")) says.delete("opt_out");
+  // "There is no landmark" is a plain no in the AI's list, which could also answer "shall we come tomorrow?".
+  if (rules.says.includes("no_landmark")) {
+    if (!rules.says.includes("no")) says.delete("no");
+    says.add("no_landmark");
+  }
 
   const address = ai.address && { ...ai.address, pincode: ai.address.pincode ?? rules.address?.pincode ?? null };
   return tidy({
@@ -55,7 +72,34 @@ export function combine(rules: Reading, ai: SecondReading | null, question: Ques
     slot,
     address: address ?? certainly(rules.address),
     unread: [],
+    times: rules.times,
+    endsWithYes: rules.endsWithYes,
   });
+}
+
+/**
+ * The AI may choose between the days in a message. But it must not take the one that the customer has just refused, and
+ * "29 December" leaves nothing to interpret. Both have happened, in Tamil: "31 is not possible, please come on the 29th".
+ */
+function isMistakenAboutTheTime({ day, times }: Reading, ai: SecondReading): boolean {
+  if (!times) return false;
+  const isWritten = times.days.length === 1 && day?.kind === "date" && day.month !== null;
+  if (isWritten && ai.day && ai.day.kind !== "date") return true;
+  return times.refused.some((refused) => isPartOf(refused, ai));
+}
+
+/** "Not in the morning" is part of "Monday morning", and "not on Monday morning" is no part of "Monday evening". */
+function isPartOf(refused: Time, chosen: Time): boolean {
+  if (!refused.day && !refused.slot) return false;
+  const sameDay = !refused.day || (chosen.day !== null && isSameDay(refused.day, chosen.day));
+  return sameDay && (!refused.slot || refused.slot === chosen.slot);
+}
+
+function isSameDay(a: DayRef, b: DayRef): boolean {
+  if (a.kind === "date" && b.kind === "date") return a.day === b.day && (a.month === b.month || a.month === null || b.month === null);
+  if (a.kind === "in_days" && b.kind === "in_days") return a.days === b.days;
+  if (a.kind === "weekday" && b.kind === "weekday") return a.weekday === b.weekday;
+  return a.kind === b.kind;
 }
 
 function agreesToReturn(question: Question | null, says: Set<Say>): boolean {

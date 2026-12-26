@@ -1,6 +1,7 @@
 import { afterWrites, decide, openChat, type Decision, type PincodeCheck, type WriteOutcome } from "@/agent/decide";
 import { type Language } from "@/agent/language";
 import { write } from "@/agent/messages";
+import { languageFor, STANDARD } from "@/agent/policy";
 import { read } from "@/agent/read";
 import { askedPart } from "@/agent/state";
 import type { Facts } from "@/agent/state";
@@ -23,6 +24,7 @@ export const PARCEL: Facts = {
   reasonCode: "CUSTOMER_NOT_REACHABLE",
   courierRemark: "Phone switched off, no answer at door",
   failedAt: new Date("2026-12-25T11:00:00+05:30"),
+  policy: STANDARD,
 };
 
 /**
@@ -43,7 +45,7 @@ export class PureChat {
 
   constructor(facts: Partial<Facts> = {}, language: Language = "en") {
     this.facts = { ...PARCEL, ...facts };
-    this.language = language;
+    this.language = languageFor(language, this.facts.policy);
     this.last = openChat(this.facts, this.now);
   }
 
@@ -54,7 +56,7 @@ export class PureChat {
   say(text: string): this {
     const { state, status } = this.last;
     const reading = read(text, { asked: askedPart(state.question), names: [this.facts.brand, ...this.facts.items] });
-    this.language = reading.language ?? this.language;
+    this.language = languageFor(reading.language ?? this.language, this.facts.policy);
     const pincode = this.pincodes[reading.address?.pincode ?? ""] ?? "served";
     this.last = decide({ state, status, reading, facts: this.facts, now: this.now, pincode });
     if (this.last.changes.length > 0) {

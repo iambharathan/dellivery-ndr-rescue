@@ -64,7 +64,8 @@ export async function saveReply(
     });
     if (understood) await explain(tx, understood, decision.rule);
     if (input.event) await addToTimeline(tx, chat, input.event.kind, input.event.actor ?? "agent", input.event.summary);
-    const said = await addReply(tx, chat, decision, { language, facts: factsOf(shipment, event), now: now() });
+    const facts = await factsOf(tx, chat, shipment, event);
+    const said = await addReply(tx, chat, decision, { language, facts, now: now() });
     const summary = isNewStatus && STATUS_ON_TIMELINE[decision.status];
     if (summary) await addToTimeline(tx, chat, `chat.${decision.status}`, "agent", summary);
     return said;

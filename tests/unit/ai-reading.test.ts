@@ -127,6 +127,12 @@ describe("when the AI is asked", () => {
     ["411021", false],
     ["my order number is 411021", true], // no pincode
     ["రేపు ఉదయం పంపండి", false], // the masking would hide every word
+    // Every word is known. But which of the two times do they want?
+    ["tomorrow morning or evening", true],
+    ["Monday or Tuesday", true],
+    ["not in the morning, tomorrow evening", true],
+    ["tomorrow evening, not after 8", false],
+    ["tomorrow, Saturday", false], // One is a word for the day, and one its name. They may well be the same.
   ])("%s: %s", (text, isAsked) => {
     expect(needsSecondReader(read(text), text)).toBe(isAsked);
   });
@@ -174,6 +180,29 @@ describe("two readers, one reading", () => {
     // Another time: the AI has understood the message in another way, and the day may belong to that one.
     expect(together(text, { says: [], slot: "morning" })).toBe("morning");
     expect(together(text, { says: ["off_topic"] })).toBe("off_topic");
+  });
+
+  describe("does not let the AI pick a time that the customer cannot take", () => {
+    const text = "காலையில முடியாது, டிசம்பர் 29 மாலைதான் வாங்கிக்க முடியும், அப்போ கொண்டு வாங்க.";
+    const wanted = "29/12 evening";
+
+    it.each<[string, Partial<Answer>, string]>([
+      ["the date they have written is final", { day: "thursday", slot: "evening" }, wanted],
+      ["the time they have refused is out", { day: "on_a_date", date: { day: 29, month: 12 }, slot: "morning" }, wanted],
+      ["the same time as the rules is fine", { day: "on_a_date", date: { day: 29, month: 12 }, slot: "evening" }, wanted],
+    ])("%s", (_, answer, expected) => expect(together(text, { says: ["deliver"], ...answer })).toBe(expected));
+
+    it("and without another time, the rules' no stays a no", () => {
+      expect(together("Not on Monday morning, boss", { says: ["deliver"], day: "monday", slot: "morning" })).toBe("no");
+    });
+
+    it("but another slot of a day is not refused with it", () => {
+      expect(together("Not on Monday morning, evening boss", { says: ["deliver"], day: "monday", slot: "evening" })).toBe("mon evening");
+    });
+
+    it("between two times that both suit them, the AI may choose", () => {
+      expect(together("Monday or Tuesday, no no, the second one", { says: ["deliver"], day: "tuesday" })).toBe("tue");
+    });
   });
 
   it("does not let the AI alone agree to a return", () => {

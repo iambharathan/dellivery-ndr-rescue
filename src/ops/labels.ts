@@ -1,4 +1,6 @@
-import type { Reading, Say } from "@/agent/reading";
+import { LANGUAGES } from "@/agent/language";
+import { STANDARD, type BrandPolicy } from "@/agent/policy";
+import type { DayRef, Reading, Say } from "@/agent/reading";
 import type { ChatStatus } from "@/agent/state";
 import type { Conversation, Message, tmsCalls } from "@/db/schema";
 import type { View } from "./chats";
@@ -65,6 +67,20 @@ export const parcelStatusText = (code: string): string => PARCEL_STATUS[code] ??
 
 export const LANGUAGE_NAMES = { en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil" } as const;
 
+/** What a brand wants differently from the standard: "Formal tone, no online payment". Null when it is nothing. */
+export function policyText({ tone, may, languages }: BrandPolicy): string | null {
+  const notes = [
+    tone !== STANDARD.tone && `${tone} tone`,
+    !may.includes("address") && "a person saves new addresses",
+    !may.includes("prepaid") && "no online payment",
+    !may.includes("rto") && "a person decides about returns",
+    languages.length < LANGUAGES.length && `writes only ${languages.map((one) => LANGUAGE_NAMES[one]).join(" and ").replace(/ and (?=.* and )/g, ", ")}`,
+  ].filter((note) => note !== false);
+  if (notes.length === 0) return null;
+  const text = notes.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** "SOME_NEW_CODE" becomes "Some new code". */
 function sentence(code: string): string {
   const words = code.toLowerCase().replaceAll("_", " ");
@@ -92,6 +108,7 @@ const HEARD: Record<Say, string> = {
   change: "wants something else",
   change_when: "wants another day or time",
   change_payment: "wants to pay in another way",
+  no_landmark: "says there is no landmark",
   not_yet: "will tell us later",
   deliver: "wants the parcel",
   return: "wants to send it back",
@@ -111,14 +128,26 @@ const HEARD: Record<Say, string> = {
 };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+function dayText(day: DayRef): string {
+  switch (day.kind) {
+    case "in_days":
+      return ["today", "tomorrow"][day.days] ?? `in ${day.days} days`;
+    case "weekday":
+      return WEEKDAYS[day.weekday]!;
+    case "date":
+      return day.month ? `${day.day}/${day.month}` : `the ${day.day}.`;
+    case "later":
+      return "later than we can book";
+  }
+}
+
 /** What the agent understood in a message, as short notes: "wants the parcel", "day: tomorrow". */
-export function heard({ says, day, slot, address, unread }: Reading): string[] {
+export function heard({ says, day, slot, address, unread, times }: Reading): string[] {
   const notes = says.map((say) => HEARD[say]);
-  if (day?.kind === "in_days") notes.push(`day: ${["today", "tomorrow"][day.days] ?? `in ${day.days} days`}`);
-  if (day?.kind === "weekday") notes.push(`day: ${WEEKDAYS[day.weekday]}`);
-  if (day?.kind === "date") notes.push(`day: ${day.month ? `${day.day}/${day.month}` : `the ${day.day}.`}`);
-  if (day?.kind === "later") notes.push("day: later than we can book");
-  if (slot) notes.push(`time: ${slot === "any" ? "any" : slot}`);
+  if (day) notes.push(`day: ${dayText(day)}`);
+  if (slot) notes.push(`time: ${slot}`);
+  const refused = (times?.refused ?? []).map((time) => [time.day && dayText(time.day), time.slot].filter(Boolean).join(" "));
+  if (refused.length > 0) notes.push(`does not suit: ${refused.join(", ")}`);
   for (const [part, value] of Object.entries(address ?? {})) {
     if (value) notes.push(`${part === "line1" ? "address" : part}: ${value}`);
   }

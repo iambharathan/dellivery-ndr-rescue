@@ -2,8 +2,9 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { combine, needsSecondReader } from "@/agent/combine";
 import { decide, openChat, suggestedAnswer, type Decision } from "@/agent/decide";
 import { openingLanguage, type Language } from "@/agent/language";
+import { languageFor } from "@/agent/policy";
 import { read } from "@/agent/read";
-import { askedPart, type AgentState, type ChatStatus } from "@/agent/state";
+import { askedPart, type AgentState, type ChatStatus, type Facts } from "@/agent/state";
 import type { Tx } from "@/db/client";
 import { conversations, messages, ndrEvents, shipments, type Accepted, type Conversation } from "@/db/schema";
 import { storeNdrs } from "@/ingest/store-ndrs";
@@ -87,8 +88,8 @@ export async function openConversation(
       .set({ status: "superseded", handledBy: null, updatedAt: sql`now()` })
       .where(and(eq(conversations.shipmentId, shipment.id), ne(conversations.status, "superseded")));
 
-    const facts = factsOf(shipment, event);
-    const language = openingLanguage(shipment.preferredLanguage, shipment.pincode);
+    const facts = await factsOf(tx, input, shipment, event);
+    const language = languageFor(openingLanguage(shipment.preferredLanguage, shipment.pincode), facts.policy);
     const opening = openChat(facts, now(), { languageIsGuessed: !shipment.preferredLanguage });
     const status = isSilent ? "opted_out" : opening.status;
     const [chat] = await tx
@@ -208,7 +209,7 @@ interface Thought {
   decision: Decision;
   language: Language;
   understood: Understood;
-  facts: ReturnType<typeof factsOf>;
+  facts: Facts;
   now: Date;
 }
 
@@ -216,7 +217,7 @@ interface Thought {
 async function understand(deps: ChatDeps, { chat, message, deadline }: Turn, state: AgentState): Promise<Thought> {
   const { db, now: clock = () => new Date() } = deps;
   const { shipment, event } = await loadParcel(db, chat);
-  const facts = factsOf(shipment, event);
+  const facts = await factsOf(db, chat, shipment, event);
 
   const rules = read(message.text, {
     asked: askedPart(state.question),
@@ -243,7 +244,7 @@ async function understand(deps: ChatDeps, { chat, message, deadline }: Turn, sta
   const now = clock();
   return {
     decision: decide({ state, status: chat.status, reading, facts, now, pincode }),
-    language: reading.language ?? chat.language,
+    language: languageFor(reading.language ?? chat.language, facts.policy),
     understood: { messageId: message.id, reading, readBy: reading === rules ? "rules" : "ai" },
     facts,
     now,

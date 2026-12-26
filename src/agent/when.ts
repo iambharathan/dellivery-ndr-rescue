@@ -1,6 +1,6 @@
 import type { Slot } from "@/tms/types";
-import type { DayRef } from "./reading";
-import { pattern } from "./words";
+import type { DayRef, Time } from "./reading";
+import { anyOf, pattern } from "./words";
 
 /**
  * Finds the day and the part of the day in a message, in four languages.
@@ -9,96 +9,77 @@ import { pattern } from "./words";
 
 /** Stands where words were taken out, so that the words around it do not become neighbours. */
 export const GAP = "·";
+/** As long as the words it stands for, so that all the others keep their place. */
+const gapFor = (words: string) => GAP.repeat(words.length);
 
-/** What the customer rules out: "not tomorrow", "kal nahi", "நாளை வேண்டாம்", "any day except Monday". */
-const NOT_BEFORE =
-  "(?:not|dont|do not|no|cant|cannot|wont|except|except for|other than|apart from|excluding|(?<=any day |any time |anytime )but)" +
-  " (?:(?:come|deliver|send|it|on|in|by|the|be|home) ){0,4}";
-const NOT_AFTER =
-  " (?:(?:is|will|ko|ke|par|pe|mein|को|के|पर|में) ){0,2}" +
-  "(?:not possible|not ok|not okay|not fine|not good|not|wont work|doesnt work|no|cant|nahi|nahin|nhi|mat" +
-  "|alawa|ilawa|siwa|siva|chhod ke|chhod kar|chhodkar|chod ke|chod kar|chodkar" +
-  "|नहीं|नही|मत|अलावा|सिवा|छोडकर|छोड कर|छोड के|வர வேண்டாம்|வேண்டாம்|வேணாம்|இல்லை|முடியாது|தவிர)";
-
-interface Words {
-  words: RegExp;
-  ruledOut: RegExp;
-}
-
-function listen(list: string): Words {
-  const words = pattern(list);
-  const phrases = words.source.slice("(?<= )".length, -"(?= )".length);
-  return {
-    words,
-    ruledOut: new RegExp(`(?<= )(?:${NOT_BEFORE}${phrases}|${phrases}${NOT_AFTER})(?= )`, "gu"),
-  };
-}
-
-const SLOT_WORDS: [Slot | "any", Words][] = [
+const SLOT_WORDS: [Slot | "any", string][] = [
   [
     "any",
-    listen(`any time, anytime, any slot, any day, whenever, all day, whole day, full day, entire day, kabhi bhi, kabhi bhee, kisi bhi din,
-      pura din, poora din, din bhar, कभी भी, किसी भी दिन, पूरा दिन, दिन भर, எந்த நாளும், எப்போது வேண்டுமானாலும், எப்போ வேணும்னாலும், எப்போ வேணாலும், எப்ப வேணாலும்,
-      நாள் முழுவதும்`),
+    `any time, anytime, any slot, any day, whenever, all day, whole day, full day, entire day, kabhi bhi, kabhi bhee, kisi bhi din,
+     pura din, poora din, din bhar, कभी भी, किसी भी दिन, पूरा दिन, दिन भर, எந்த நாளும், எப்போது வேண்டுமானாலும், எப்போ வேணும்னாலும், எப்போ வேணாலும், எப்ப வேணாலும்,
+     நாள் முழுவதும்`,
   ],
   [
     "morning",
-    listen(`morning*, mrng*, mrning*, morng*, mornin, moring*, forenoon, before noon, before lunch, before afternoon, subah*, subha, subhah, subhaa, suba, subh, subeh*, savere*, sawere*,
-      dopahar se pehle*, dopahar se pahle*, dopahar ke pehle*, dophar se pehle*, dupahar se pehle*, lunch se pehle*,
-      सुबह*, सुभह*, सवेरे*, दोपहर से पहले*, दोपहर के पहले*, लंच से पहले*,
-      காலை, காலையில்*, காலையிலே*, காலைல*, மதியம் முன்*, மதியத்துக்கு முன்*, மதியத்திற்கு முன்*, லஞ்சுக்கு முன்*,
-      kaalai*, kaalaila*, kalaila*, kaalaiyila*, kalaiyila*, kaalaile*, kalaile*, madhiyam munnadi*, madhiyathukku munnadi*`),
+    `morning*, mrng*, mrning*, morng*, mornin, moring*, forenoon, before noon, before lunch, before afternoon, subah*, subha, subhah, subhaa, suba, subh, subeh*, savere*, sawere*,
+     dopahar se pehle*, dopahar se pahle*, dopahar ke pehle*, dophar se pehle*, dupahar se pehle*, lunch se pehle*,
+     सुबह*, सुभह*, सवेरे*, दोपहर से पहले*, दोपहर के पहले*, लंच से पहले*, मॉर्निंग*, मोर्निंग*,
+     காலை, காலையில*, காலைல*, காலைதான்*, காலைக்கு*, மதியம் முன்*, மதியத்துக்கு முன்*, மதியத்திற்கு முன்*, லஞ்சுக்கு முன்*, மார்னிங்*,
+     kaalai*, kaalaila*, kalaila*, kaalaiyila*, kalaiyila*, kaalaile*, kalaile*, madhiyam munnadi*, madhiyathukku munnadi*`,
   ],
   [
     "afternoon",
-    listen(`afternoon*, aftrnoon*, aftnoon*, aftn, aftnn, aftrnn, noon, midday, mid day, lunch time, lunchtime, after lunch, before evening, lunch ke baad*, shaam se pehle*, sham se pehle*,
-      लंच के बाद*, शाम से पहले*, சாயங்காலத்துக்கு முன்*, மாலைக்கு முன்*, dopahar*, dopehar*, dopeher*, dophar*, dupahar*, dopher*,
-      दोपहर*, दुपहर*, மதியம்*, மதியத்தில்*, மதியான*, மத்தியான*, பிற்பகல்*, madhiyam*, mathiyam*, matiyam*,
-      madhiyan*, mathiyan*, madhyan*, mathyan*, madhiyaan*, mathiyaan*, madhyaan*, mathyaan*`),
+    `afternoon*, aftrnoon*, aftnoon*, aftn, aftnn, aftrnn, noon, midday, mid day, lunch time, lunchtime, after lunch, before evening, lunch ke baad*, shaam se pehle*, sham se pehle*,
+     लंच के बाद*, शाम से पहले*, சாயங்காலத்துக்கு முன்*, மாலைக்கு முன்*, dopahar*, dopehar*, dopeher*, dophar*, dupahar*, dopher*,
+     दोपहर*, दुपहर*, आफ्टरनून*, மதியம்*, மதியத்தில*, மதியத்துல*, மதியான*, மத்தியான*, பிற்பகல்*, ஆஃப்டர்நூன்*, ஆப்டர்நூன்*, madhiyam*, mathiyam*, matiyam*,
+     madhiyan*, mathiyan*, madhyan*, mathyan*, madhiyaan*, mathiyaan*, madhyaan*, mathyaan*`,
   ],
   [
     "evening",
-    listen(`evening*, evenin, eveng*, evng*, evg, eve, night*, nite, after office, after work, shaam*, sham, saam*, raat*, शाम, शामको, सायं*, रात, रातको,
-      மாலை, மாலையில்*, மாலைல*, சாயங்கால*, சாயந்திர*, சாயந்தர*, இரவு*, ராத்திரி*, maalai*, maalaila*, malaila*, saayanga*, sayanga*, saayanka*, sayanka*,
-      saayandh*, sayandh*, saayanth*, sayanth*, saayandr*, sayandr*, rathiri*, raathiri*`),
+    `evening*, evenin, eveng*, evng*, evg, eve, night*, nite, after office, after work, shaam*, sham, saam*, raat*, शाम, शामको, सायं*, रात, रातको, ईवनिंग*, इवनिंग*,
+     மாலை, மாலையில*, மாலைல*, மாலைதான்*, மாலைக்கு*, மாலையே, சாயங்கால*, சாயந்திர*, சாயந்தர*, இரவு*, இரவில*, ராத்திரி*, ஈவினிங்*, ஈவ்னிங்*, maalai*, maalaila*, malaila*, saayanga*, sayanga*, saayanka*, sayanka*,
+     saayandh*, sayandh*, saayanth*, sayanth*, saayandr*, sayandr*, rathiri*, raathiri*`,
   ],
 ];
 
-const DAY_WORDS: [DayRef, Words][] = [
+const DAY_WORDS: [DayRef, string][] = [
   [
     { kind: "in_days", days: 2 }, // Read before "tomorrow", which is part of it.
-    listen(`the day after tomorrow, day after tomorrow, day after tmrw, day after, day aftr, parso, parsoo, parson, parsonn, parsu, prso, prson, परसों*, परसो*,
-      நாளை மறுநாள்*, நாளைக்கு மறுநாள்*, நாளன்னைக்கு*, நாளன்னிக்கு*, நாளன்னைக்கி*, நாளன்னிக்கி*, நாளான்னிக்கு*, மறுநாள்*, naalai marunaal*, nalai marunal*,
-      naalanni*, naalannai*, nalanni*, nalannai*`),
+    `the day after tomorrow, day after tomorrow, day after tmrw, day after, day aftr, parso, parsoo, parson, parsonn, parsu, prso, prson, परसों*, परसो*,
+     நாளை மறுநாள்*, நாளைக்கு மறுநாள்*, நாளன்னைக்கு*, நாளன்னிக்கு*, நாளன்னைக்கி*, நாளன்னிக்கி*, நாளான்னிக்கு*, மறுநாள்*, naalai marunaal*, nalai marunal*,
+     naalanni*, naalannai*, nalanni*, nalannai*`,
   ],
   [
     { kind: "in_days", days: 1 },
-    listen(`tomorrow*, tommorow*, tommorrow*, tomorow*, tomoro*, tomorro*, tommrow*, tmrw, tmrow, tmrrw, tmmrw, tmr, tmro, tomo, tomm, 2moro, 2mrw, 2mro, next day, nxt day,
-      kal, kl, कल, நாளை, நாளைக்கு*, நாளைக்கி*, நாளக்கி*, நாளக்கு*, நாளிக்கு*, நாளைக்கே*, naalai*, nalai*, naalaikku*, nalaikku*, naalaki*, nalaki*, naalakki*, nalakki*, naaliki*, naliki*,
-      naalaku*, nalaku*, naalakku*, nalakku*`),
+    `tomorrow*, tommorow*, tommorrow*, tomorow*, tomoro*, tomorro*, tommrow*, tmrw, tmrow, tmrrw, tmmrw, tmr, tmro, tomo, tomm, 2moro, 2mrw, 2mro, next day, nxt day,
+     kal, kl, कल, நாளை, நாளைதான்*, நாளைக்கு*, நாளைக்கி*, நாளக்கி*, நாளக்கு*, நாளிக்கு*, நாளைக்கே*, naalai*, nalai*, naalaikku*, nalaikku*, naalaki*, nalaki*, naalakki*, nalakki*, naaliki*, naliki*,
+     naalaku*, nalaku*, naalakku*, nalakku*`,
   ],
   [
     { kind: "in_days", days: 0 },
-    listen(`today*, tdy, 2day, tonight, tonite, 2nite, this morning, this afternoon, this evening, aaj, aajj, aajhi, आज, இன்று*, இன்னைக்கு*, இன்றைக்கு*, இன்னிக்கு*,
-      இன்னைக்கே*, இன்னிக்கே*, இன்னக்கி*, இன்னிக்கி*, இன்னைக்கி*, இன்னக்கு*, inaiku*, innaikku*, innaiku*, innaike*, innaikke*, inniki*, innikki*, inniku*, innikku*, iniku, inniki*,
-      innaki*, innaku*, indraikku*, indraiku*`),
+    `today*, tdy, 2day, tonight, tonite, 2nite, this morning, this afternoon, this evening, aaj, aajj, aajhi, आज, இன்று*, இன்னைக்கு*, இன்றைக்கு*, இன்னிக்கு*,
+     இன்னைக்கே*, இன்னிக்கே*, இன்னக்கி*, இன்னிக்கி*, இன்னைக்கி*, இன்னக்கு*, inaiku*, innaikku*, innaiku*, innaike*, innaikke*, inniki*, innikki*, inniku*, innikku*, iniku, inniki*,
+     innaki*, innaku*, indraikku*, indraiku*`,
   ],
   [
     { kind: "later" },
-    listen(`next week*, nxt week*, next wk*, nxt wk*, next month*, nxt month*, after a week, after one week, in a week, after few days, after a few days, after some days,
-      out of station, agle hafte*, agle mahine*, ek hafte baad, kuch din baad*, अगले हफ्ते*, अगले महीने*, अगले सप्ताह*,
-      एक हफ्ते बाद*, कुछ दिन बाद*, அடுத்த வாரம்*, அடுத்த மாதம்*, அடுத்த மாசம்*, ஒரு வாரம் கழித்து*, ஒரு வாரம் கழிச்சு*, adutha vaaram*, adutha varam*, adutha maasam*, adutha masam*`),
+    `next week*, nxt week*, next wk*, nxt wk*, next month*, nxt month*, after a week, after one week, in a week, after few days, after a few days, after some days,
+     out of station, agle hafte*, agle mahine*, ek hafte baad, kuch din baad*, अगले हफ्ते*, अगले महीने*, अगले सप्ताह*,
+     एक हफ्ते बाद*, कुछ दिन बाद*, அடுத்த வாரம்*, அடுத்த மாதம்*, அடுத்த மாசம்*, ஒரு வாரம் கழித்து*, ஒரு வாரம் கழிச்சு*, adutha vaaram*, adutha varam*, adutha maasam*, adutha masam*`,
   ],
   ...[
-    "sunday*, ravivar*, raviwar*, itvar*, itwar*, itwaar*, रविवार*, इतवार*, संडे*, ஞாயிறு*, ஞாயிற்று*, gnayiru*, gnaayiru*, nyayiru*, nyaayiru*, nyaayitru*, gnaayitru*",
-    "monday*, mon, somvar*, somwar*, somvaar*, सोमवार*, मंडे*, திங்கள்*, திங்கட்*, திங்க கிழமை*, thingal kizha*, thingal kila*, thingal*, thingakizh*, thingakila*, thinga kizha*, thinga kila*",
-    "tuesday*, tue, tues, mangalvar*, mangalwar*, mangalvaar*, मंगलवार*, செவ்வாய்*, sevvai kizha*, sevvai kila*, sevvai*, sevvaai*",
-    "wednesday*, wed, budhvar*, budhwar*, budhvaar*, बुधवार*, புதன்*, budhan kizha*, budhan kila*, pudhan kizha*, pudhan kila*, pudhan*, puthan kizha*, puthan kila*",
-    "thursday*, thu, thurs, guruvar*, guruwar*, brihaspativar*, veervar*, गुरुवार*, गुरूवार*, बृहस्पतिवार*, வியாழ*, viyazhan kizha*, viyazhan kila*, viyazha*, vyazha*, viyaazha*",
-    "friday*, fri, shukravar*, shukrawar*, शुक्रवार*, வெள்ளி*, velli kizha*, velli kila*, vellikizha*, vellikila*",
-    "saturday*, sat, weekend, shanivar*, shaniwar*, shanivaar*, शनिवार*, சனி*, sani kizha*, sani kila*, sanikizha*, sanikila*",
-  ].map((names, weekday): [DayRef, Words] => [{ kind: "weekday", weekday }, listen(names)]),
+    "sunday*, ravivar*, raviwar*, itvar*, itwar*, itwaar*, रविवार*, इतवार*, संडे*, ஞாயிறு*, ஞாயிற்று*, சண்டே*, gnayiru*, gnaayiru*, nyayiru*, nyaayiru*, nyaayitru*, gnaayitru*",
+    "monday*, mon, somvar*, somwar*, somvaar*, सोमवार*, मंडे*, திங்கள்*, திங்கட்*, திங்க கிழமை*, மண்டே*, thingal kizha*, thingal kila*, thingal*, thingakizh*, thingakila*, thinga kizha*, thinga kila*",
+    "tuesday*, tue, tues, mangalvar*, mangalwar*, mangalvaar*, मंगलवार*, ट्यूजडे*, செவ்வாய்*, sevvai kizha*, sevvai kila*, sevvai*, sevvaai*",
+    "wednesday*, wed, budhvar*, budhwar*, budhvaar*, बुधवार*, वेडनेसडे*, புதன்*, budhan kizha*, budhan kila*, pudhan kizha*, pudhan kila*, pudhan*, puthan kizha*, puthan kila*",
+    "thursday*, thu, thurs, guruvar*, guruwar*, brihaspativar*, veervar*, गुरुवार*, गुरूवार*, बृहस्पतिवार*, थर्सडे*, வியாழ*, viyazhan kizha*, viyazhan kila*, viyazha*, vyazha*, viyaazha*",
+    "friday*, fri, shukravar*, shukrawar*, शुक्रवार*, फ्राइडे*, வெள்ளி*, velli kizha*, velli kila*, vellikizha*, vellikila*",
+    "saturday*, sat, weekend, shanivar*, shaniwar*, shanivaar*, शनिवार*, सैटरडे*, சனி*, sani kizha*, sani kila*, sanikizha*, sanikila*",
+  ].map((names, weekday): [DayRef, string] => [{ kind: "weekday", weekday }, names]),
 ];
+
+const SLOTS = SLOT_WORDS.map(([slot, list]) => [slot, pattern(list)] as const);
+const DAYS = DAY_WORDS.map(([day, list]) => [day, pattern(list)] as const);
 
 /**
  * "Kal" is both yesterday and tomorrow, and "today" can be this morning's failed attempt. In a
@@ -135,20 +116,22 @@ const MONTH = `(${MONTHS.flat().join("|")})`;
 const monthNumber = (name = "") => MONTHS.findIndex((names) => names.includes(name)) + 1;
 
 const NOT_A_DATE = "(?! (?:time|floor|attempt|cross|main|street|stage|phase|block|baar))";
+/** What people hang on the number: "29th", "29ஆம் தேதி", "29க்கு". */
+const TH = "(?:st|nd|rd|th|ஆம்|ம்|க்கு|ல)?(?: தேதி[^ ]*)?";
 /** Written dates and counted days: the pattern, and what its groups mean. */
-const DATE_PATTERNS: [RegExp, (groups: string[]) => DayRef | null][] = (
-  [
-    [`(?:on )?(\\d{1,2})(?:st|nd|rd|th)? (?:of )?${MONTH}(?: \\d{4})?`, ([d, m]) => onDate(d, monthNumber(m))],
-    [`(?:on )?${MONTH} (\\d{1,2})(?:st|nd|rd|th)?(?: \\d{4})?`, ([m, d]) => onDate(d, monthNumber(m))],
-    // "28/12" arrives here as "28 month12", see `clausesOf` in meaning.ts.
-    [`(?:on )?(\\d{1,2}) month(\\d{1,2})`, ([d, m]) => onDate(d, Number(m))],
-    [`(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)${NOT_A_DATE}`, ([d]) => onDate(d, null)],
-    ["(\\d{1,2}) ?(?:ஆம்|ம்)? ?தேதி[^ ]*", ([d]) => onDate(d, null)],
-    ["(\\d{1,2}) (?:tarikh|tareekh|तारीख)", ([d]) => onDate(d, null)],
-    [`(?:in|after) ${NUMBER} days?`, ([n]) => inDays(n)],
-    [`${NUMBER} (?:days? later|din baad|din bad|din ke baad|दिन बाद|दिन के बाद|நாள்[^ ]* (?:கழித்து|பிறகு))`, ([n]) => inDays(n)],
-  ] as [string, (groups: string[]) => DayRef | null][]
-).map(([source, meaning]) => [new RegExp(`(?<= )(?:${source})(?= )`, "gu"), meaning]);
+const DATES: [string, (groups: string[]) => DayRef | null][] = [
+  [`(?:on )?(\\d{1,2})${TH} (?:of )?${MONTH}(?: \\d{4})?`, ([d, m]) => onDate(d, monthNumber(m))],
+  [`(?:on )?${MONTH} (\\d{1,2})${TH}(?: \\d{4})?`, ([m, d]) => onDate(d, monthNumber(m))],
+  // "28/12" arrives here as "28 month12", see `clausesOf` in meaning.ts.
+  [`(?:on )?(\\d{1,2}) month(\\d{1,2})`, ([d, m]) => onDate(d, Number(m))],
+  [`(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)${NOT_A_DATE}`, ([d]) => onDate(d, null)],
+  ["(\\d{1,2}) ?(?:ஆம்|ம்)? ?தேதி[^ ]*", ([d]) => onDate(d, null)],
+  ["(\\d{1,2}) (?:tarikh|tareekh|तारीख)", ([d]) => onDate(d, null)],
+  ["(\\d{1,2}) (?:ko|को)", ([d]) => onDate(d, null)],
+  [`(?:in|after) ${NUMBER} days?`, ([n]) => inDays(n)],
+  [`${NUMBER} (?:days? later|din baad|din bad|din ke baad|दिन बाद|दिन के बाद|நாள்[^ ]* (?:கழித்து|பிறகு))`, ([n]) => inDays(n)],
+];
+const DATE_PATTERNS = DATES.map(([source, meaning]) => [new RegExp(`(?<= )(?:${source})(?= )`, "gu"), meaning] as const);
 
 function onDate(day = "", month: number | null): DayRef | null {
   const isDate = Number(day) >= 1 && Number(day) <= 31 && (month === null || (month >= 1 && month <= 12));
@@ -172,64 +155,153 @@ const BARE_CLOCK = /(?<= )(at|after|around|before|by|till|until) (\d{1,2})(?= )/
 const CLOCK_WITHOUT_BAJE = new RegExp(`(?<= )(\\d{1,2}) (?:(ke pehle|ke pahle|se pehle|se pahle|k pehle|k pahle|tak|से पहले|के पहले|तक)|ke baad|ke bad|k baad|k bad|के बाद)(?= )`, "gu");
 const isUntil = (word: string | undefined) => ["before", "by", "till", "until"].includes(word ?? "");
 
+// --- What does not suit them ------------------------------------------------------------------------
+
+const withoutGroups = (source: string) => source.replace(/\((?!\?)/g, "(?:");
+const A_DAY = `(?:${[...DATES.map(([source]) => withoutGroups(source)), anyOf(DAY_WORDS.map(([, list]) => list).join(","))].join("|")})`;
+const A_SLOT = `(?:${anyOf(SLOT_WORDS.map(([, list]) => list).join(","))})`;
+const BETWEEN_THEM = `(?: (?:${anyOf("ko, ke, ki, ka, in, the, at, on, of, को, के, की, का")})){0,3} `;
+const DAY_AND_SLOT = `(?:${A_DAY}${BETWEEN_THEM}${A_SLOT}|${A_SLOT}${BETWEEN_THEM}${A_DAY})`;
+const A_TIME = `(?:${DAY_AND_SLOT}|${A_DAY}|${A_SLOT})`;
+
+/** "I won't be home ...", "nobody is there ...", "don't schedule it for ...": English says it before the time. */
+const CANNOT = `(?<!(?:why|was|were|did|had) )(?:${anyOf(`wont, will not, not, cant, cannot, can not, unable, never, dont, do not, nobody, no one, noone, busy, away, travelling, traveling`)})`;
+const CANNOT_WHAT = `(?: (?:${anyOf(`be, available, home, there, here, free, around, able, to, at, in, on, by, for, during, the, my, a, it, this, that, any, will, is, are, receive, take,
+  accept, collect, get, pick, up, come, deliver, send, bring, schedule, keep, book, plan, make, do, need, needed, want, wanted, parcel, package, delivery, order`)})){0,8} `;
+/** "... I am not available", "... main nahi le paungi", "... என்னால வாங்க முடியாது": the others, and often English, say it after. */
+const WORDS_BEFORE_THE_NOT = `(?: (?:${anyOf(`i, im, ill, am, we, will, is, be, its, it, we, are, that, would, the, time, slot, for, me, my, home, house, there, parcel, someone, delivery, also, too, any,
+  main, mai, mein, mujhe, mujhse, hum, ham, humse, humko, koi, ghar, ghr, pe, par, pr, ko, ke, k, ka, ki, to, toh, bhi, hi, liye, order, sab, log, us, uss, is, iss, din, waqt, possible, available,
+  मैं, मै, मुझे, मुझसे, हम, हमें, कोई, घर, पर, पे, को, के, का, की, में, तो, भी, ही, समय, टाइम, लिए, पार्सल, ऑर्डर, डिलीवरी, सब, लोग, उस, इस, दिन, वक्त,
+  நான், நாங்க, என்னால, என்னால், எனக்கு, வீட்டில், வீட்டுல, வீட்ல, யாரும், யாருமே, வாங்க, வாங்கிக்க, வாங்கிக்கொள்ள, எடுக்க, எடுத்துக்க, இருக்க, வர, அது, அப்போ, பார்சல*, டெலிவரி*, நேரம், கூட,
+  naan, ennala, enaku, enakku, veetla, vanga, vaanga, iruka, irukka, vara, yaarum`)})){0,6} `;
+const NOT_THEN = `(?:${anyOf(`not available, not be available, not at home, not home, not there, not be there, not be home, not be at home, not free, not around, not in town, not possible, not suitable,
+  not convenient, not good, not ok, not okay, not fine, not work, not suit, busy, unavailable, away, wont be, wont work, wont do, wont suit, cant, cannot, can not, doesnt work, doesnt suit,
+  does not work, does not suit, nobody, no one, noone, difficult, tough, impossible, inconvenient,
+  nahi, nahin, nhi, nai, mat, busy, bahar, mushkil, नहीं, नही, मत, व्यस्त, बिजी, बाहर, मुश्किल,
+  முடியாது*, முடியல*, மாட்டேன்*, மாட்டோம்*, மாட்டாங்க*, இருக்கமாட்ட*, இல்ல, இல்லை, இருக்காது*, வேண்டாம்*, வேணாம்*, கஷ்டம்*, சரிப்படாது*, சரிவராது*, வசதிப்படாது*, வெளியே, வெளிய, பிஸி*,
+  mudiyathu*, mudiyadhu*, mudiyaathu*, mudiyaadhu*, mudiyala*, maaten*, maatten*, matten*, maatanga*, maataanga*, maattanga*, mattanga*, matanga*, maatom*, illa, illai, irukkathu*, irukathu*, vendam*, venam*, venaam*, vendaam*, kashtam*`)})`;
+/** "Kal subah ghar pe nahi tha" is why nobody opened the door. "Kal subah mat bhoolna" is no refusal, and "not a problem" is a yes. */
+const UNLESS = `(?! (?:${anyOf(`tha, thi, the, thhe, aaya*, aya, aaye*, aye, mila*, hua, hui, bhool*, bhul*, था, थी, थे, आया*, आए*, आये*, मिला*, हुआ, हुई, भूल*, இருந்த*, வந்த*,
+  problem, problems, a problem, an issue, any problem, be a problem, be an issue, be any problem`)}) )`;
+/** "No evening", "any day except Monday". But "no tomorrow evening" is short for "No. Tomorrow evening!" */
+const NO_BEFORE = `(?:no(?! ${DAY_AND_SLOT} )|except|except for|other than|apart from|excluding|(?<=any day |any time |anytime )but) (?:(?:come|deliver|send|it|on|in|by|the|be|home) ){0,4}`;
+const NOT_AFTER = `(?: (?:is|will|ko|ke|par|pe|mein|को|के|पर|में)){0,2} (?:${[
+  "not(?! (?:before|until|till|only|sure) )",
+  "no(?! (?:problem|problems|issue|issues|worries|doubt) )",
+  anyOf("alawa, ilawa, siwa, siva, chhod ke, chhod kar, chhodkar, chod ke, chod kar, chodkar, अलावा, सिवा, छोडकर, छोड कर, छोड के, வர வேண்டாம், தவிர"),
+].join("|")})`;
+const A_CLOCK_TIME = `(?:(?:at|after|around) )?\\d{1,2} ?${withoutGroups(HALF)}`;
+
+/** First "not evening", then "morning not": in "tomorrow morning not evening" the "not" belongs to the evening. */
+const RULED_OUT = [
+  `${CANNOT}${CANNOT_WHAT}(?:${A_TIME}|${A_CLOCK_TIME})`,
+  `${NO_BEFORE}(?:${A_DAY}|${A_SLOT})`,
+  `${A_TIME}${WORDS_BEFORE_THE_NOT}${NOT_THEN}${UNLESS}`,
+  `${A_TIME}${NOT_AFTER}${UNLESS}`,
+].map((source) => new RegExp(`(?<= )(?:${source})(?= )`, "gu"));
+
+/** "Not home till 5", "5 baje tak nahi rahunga": from then on they are. */
+const NOT_UNTIL = [
+  new RegExp(`(?<= )${CANNOT}${CANNOT_WHAT}(?:before|until|till) (?=\\d)`, "gu"),
+  new RegExp(`(?<= )(\\d{1,2}) (?:(?:baje|bje|बजे) )?(?:tak|se pehle|se pahle|ke pehle|ke pahle|तक|से पहले|के पहले)${WORDS_BEFORE_THE_NOT}(?:nahi|nahin|nhi|nai|busy|bahar|नहीं|नही|बिजी|बाहर)(?= )`, "gu"),
+];
+
+/** "I was not home this morning", "aaj subah main ghar pe nahi tha": why nobody opened the door. */
+const WAS_AWAY = [
+  `(?:was|were|wasnt|werent) (?:(?:${anyOf("not, out, away, busy, at, home, in, the, on, my, office, work, travelling, traveling, sleeping, available, there, free, around")}) ){1,6}${A_TIME}`,
+  `${A_TIME} (?:(?:i|we|nobody|no one) )?(?:was|were|wasnt|werent) (?:not|out|away|busy|at|in|travelling|traveling|sleeping|home|there)`,
+  `${A_TIME}${WORDS_BEFORE_THE_NOT}(?:nahi|nahin|nhi|nai|busy|bahar|band|off|नहीं|नही|बिजी|बाहर|बंद)(?: (?:aaya|aaye|aayi|aya|aye|mila|mile|आया|आए|आये|आई|मिला))? (?:tha|thi|the|thhe|था|थी|थे)`,
+].map((source) => new RegExp(`(?<= )(?:${source})(?= )`, "gu"));
+
 /** Takes out the days that are not wishes: "kal main ghar pe nahi tha" is about yesterday. */
 export function forgetThePast(clause: string): string {
   const has = (words: RegExp) => clause.search(words) >= 0;
-  const isAboutThePast = has(PAST) && !has(REQUEST) && !SLOT_WORDS.some(([, { words }]) => has(words));
-  return (isAboutThePast ? clause.replace(MAYBE_PAST, GAP) : clause).replace(YESTERDAY, GAP);
+  const left = WAS_AWAY.reduce((before, words) => before.replace(words, gapFor), clause);
+  const isAboutThePast = has(PAST) && !has(REQUEST) && !SLOTS.some(([, words]) => has(words));
+  return (isAboutThePast ? left.replace(MAYBE_PAST, GAP) : left).replace(YESTERDAY, GAP);
 }
 
-/** Takes out the days and slots the customer rules out: "not tomorrow", "subah nahi". */
-export function dropRuledOut(clause: string): string {
-  return [...DAY_WORDS, ...SLOT_WORDS].reduce((left, [, { ruledOut }]) => left.replace(ruledOut, GAP), clause);
+/** Takes out the days and times that do not suit the customer: "not tomorrow", "subah main nahi le paungi". */
+export function dropRuledOut(clause: string): { text: string; refused: Time[] } {
+  const refused: Time[] = [];
+  const from = clause.replace(NOT_UNTIL[0]!, "after ").replace(NOT_UNTIL[1]!, "after $1");
+  const text = RULED_OUT.reduce(
+    (left, words) =>
+      left.replace(words, (match) => {
+        const { day, slot } = readWhen(` ${match} `);
+        refused.push({ day, slot });
+        return gapFor(match);
+      }),
+    from,
+  );
+  return { text, refused };
 }
 
-export interface When {
-  day: DayRef | null;
-  slot: Slot | "any" | null;
+export interface When extends Time {
   text: string;
+  /** All of them. `day` and `slot` are the ones to go on with. */
+  days: DayRef[];
+  slots: (Slot | "any")[];
+}
+
+interface Found<T> {
+  is: T;
+  at: number;
 }
 
 export function readWhen(said: string): When {
   let text = said;
-  let day: DayRef | null = null;
-  let slot: Slot | "any" | null = null;
-
-  for (const [words, meaning] of DATE_PATTERNS) {
-    text = text.replace(words, (match, ...groups: string[]) => {
-      const found = meaning(groups);
-      day ??= found;
-      return found ? GAP : match;
+  const days: Found<DayRef>[] = [];
+  const slots: Found<Slot | "any">[] = [];
+  /** Takes the words out, and keeps what they mean and where they stood. Null: it is no such thing after all. */
+  const take = <T>(found: Found<T>[], words: RegExp, meaning: (groups: string[]) => T | null) => {
+    text = text.replace(words, (match: string, ...rest: unknown[]) => {
+      const is = meaning(rest.slice(0, -2) as string[]);
+      if (is === null) return match;
+      found.push({ is, at: rest.at(-2) as number });
+      return gapFor(match);
     });
-  }
-  // "This evening" and "tonight" are a day and a slot in one.
-  const both = text.match(/ (?:this (morning|afternoon|evening)|tonight|tonite|2nite) /);
-  if (both) slot = (both[1] as Slot | undefined) ?? "evening";
-
-  for (const [ref, { words }] of DAY_WORDS) {
-    const left = text.replace(words, GAP);
-    if (left !== text) day ??= ref;
-    text = left;
-  }
-  for (const [name, { words }] of SLOT_WORDS) {
-    const left = text.replace(words, GAP);
-    if (left !== text) slot ??= name;
-    text = left;
-  }
-  const hear = (match: string, hour: string, half: string, isEnd: boolean) => {
-    const at = to24(Number(hour), half);
-    if (at === null) return match;
-    // "Before 12" and "10 to 12" end at noon: that is the morning, and not the afternoon.
-    const time = isEnd ? at - 1 : at;
-    slot ??= time < 12 ? "morning" : time < 16 ? "afternoon" : "evening";
-    return GAP;
   };
-  text = text.replace(CLOCK, (match, _from, start: string, _to, before: string, hour: string, half: string, until: string) =>
-    hear(match, hour, half, Boolean(start || until) || isUntil(before)),
-  );
-  text = text.replace(BARE_CLOCK, (match, before: string, hour: string) => hear(match, hour, "", isUntil(before)));
-  text = text.replace(CLOCK_WITHOUT_BAJE, (match, hour: string, until: string) => hear(match, hour, "", Boolean(until)));
-  return { day, slot, text };
+
+  for (const [words, meaning] of DATE_PATTERNS) take(days, words, meaning);
+  // "This evening" and "tonight" are a day and a slot in one.
+  for (const { 1: slot, index } of text.matchAll(/(?<= )(?:this (morning|afternoon|evening)|tonight|tonite|2nite)(?= )/gu)) {
+    slots.push({ is: (slot as Slot | undefined) ?? "evening", at: index });
+  }
+  for (const [day, words] of DAYS) take(days, words, () => day);
+  for (const [slot, words] of SLOTS) take(slots, words, () => slot);
+
+  // "Morning, around 10": the word says it already. The hour only counts when there is no word.
+  const byTheClock: Found<Slot | "any">[] = [];
+  const at = (hour: string, half: string, isEnd: boolean): Slot | null => {
+    const start = to24(Number(hour), half);
+    if (start === null) return null;
+    // "Before 12" and "10 to 12" end at noon: that is the morning, and not the afternoon.
+    const time = isEnd ? start - 1 : start;
+    return time < 12 ? "morning" : time < 16 ? "afternoon" : "evening";
+  };
+  take(byTheClock, CLOCK, ([, start, , before, hour, half, until]) => at(hour!, half!, Boolean(start || until) || isUntil(before)));
+  take(byTheClock, BARE_CLOCK, ([before, hour]) => at(hour!, "", isUntil(before)));
+  take(byTheClock, CLOCK_WITHOUT_BAJE, ([hour, until]) => at(hour!, "", Boolean(until)));
+  if (slots.length === 0) slots.push(...byTheClock);
+
+  return { ...choose(days, slots, said), text, days: days.map(({ is }) => is), slots: slots.map(({ is }) => is) };
+}
+
+/**
+ * Which of them do they want? "Tomorrow morning or Monday evening" is no Monday morning: a day and a time that stand
+ * together belong together, and the first such pair counts.
+ */
+function choose(days: Found<DayRef>[], slots: Found<Slot | "any">[], said: string): Time {
+  const exact = slots.filter(({ is }) => is !== "any");
+  const times = (exact.length > 0 ? exact : slots).toSorted((a, b) => a.at - b.at);
+  const isTogether = (a: number, b: number) => !said.slice(Math.min(a, b), Math.max(a, b)).includes("|");
+  const inOrder = days.toSorted((a, b) => a.at - b.at);
+  for (const day of inOrder) {
+    const [closest] = times.filter((slot) => isTogether(day.at, slot.at)).sort((a, b) => Math.abs(a.at - day.at) - Math.abs(b.at - day.at));
+    if (closest) return { day: day.is, slot: closest.is };
+  }
+  return { day: inOrder[0]?.is ?? null, slot: times[0]?.is ?? null };
 }
 
 /** Nobody expects a courier at 3 AM: without am or pm, 1 to 7 is in the afternoon or evening. */

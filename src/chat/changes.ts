@@ -93,7 +93,7 @@ export async function report(deps: ChatDeps, chat: Conversation, token: string, 
   const outcomes = await outcomesOf(deps, chat, accepted, deadline);
 
   const { shipment, event } = await loadParcel(deps.db, chat);
-  const facts = factsOf(shipment, event);
+  const facts = await factsOf(deps.db, chat, shipment, event);
   const now = deps.now?.() ?? new Date();
   const decide = accepted.byDesk ? afterDeskWrites : afterWrites;
   const next = decide({ state: chat.state, status: chat.status, facts, now }, outcomes);

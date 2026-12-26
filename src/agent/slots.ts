@@ -19,6 +19,12 @@ export interface DeliverySlot {
   slot: Slot;
 }
 
+/** What does not suit the customer: a day, a time of day, or one time on one day. */
+export interface RefusedTime {
+  date: string | null;
+  slot: Slot | null;
+}
+
 export type SlotProblem = "sunday" | "too_far" | "over";
 
 /** The calendar date the customer means, seen from today. */
@@ -54,8 +60,9 @@ export function slotProblem({ date, slot }: DeliverySlot, now: Date): SlotProble
 }
 
 /** The slot we suggest when the customer has not named one: the next delivery day, in the morning. */
-export function suggestSlot(now: Date, slot: Slot = "morning"): DeliverySlot {
-  return { date: daysToOffer(now)[0]!, slot };
+export function suggestSlot(now: Date, slot: Slot = "morning", refused?: RefusedTime[]): DeliverySlot {
+  const open = slotsToOffer(now, refused);
+  return open.find((one) => one.slot === slot) ?? open[0]!;
 }
 
 /**
@@ -67,22 +74,42 @@ export function otherSlotThan(failedAt: Date): Slot {
 }
 
 /** The bookable slot closest to one that cannot be booked. */
-export function nearestSlot(wanted: DeliverySlot, now: Date): DeliverySlot {
+export function nearestSlot(wanted: DeliverySlot, now: Date, refused?: RefusedTime[]): DeliverySlot {
   const today = istDate(now);
+  const suits = (slot: DeliverySlot) => !isRefused(slot, refused);
   if (slotProblem(wanted, now) === "over") {
     const openToday = SLOTS.map((slot) => ({ date: today, slot })).filter((s) => slotProblem(s, now) === null);
     // Wanted for today: take what is left of today. An offer from an earlier day: the same time of day,
     // today if that slot has not begun yet. (The first open one is running already.)
-    const best = wanted.date === today ? openToday[0] : openToday.slice(1).find((s) => s.slot === wanted.slot);
-    return best ?? suggestSlot(now, wanted.slot);
+    const best = wanted.date === today ? openToday.find(suits) : openToday.slice(1).find((s) => s.slot === wanted.slot && suits(s));
+    return best ?? suggestSlot(now, wanted.slot, refused);
   }
-  const days = deliveryDays(now);
+  const all = deliveryDays(now);
+  const suitable = all.filter((date) => suits({ date, slot: wanted.slot }));
+  const days = suitable.length > 0 ? suitable : all;
   return { date: days.find((date) => date >= wanted.date) ?? days.at(-1)!, slot: wanted.slot };
 }
 
 /** The slot for "any time": the first one that is still open on that day. */
-export function firstOpenSlot(date: string, now: Date): Slot {
-  return SLOTS.find((slot) => slotProblem({ date, slot }, now) !== "over") ?? "evening";
+export function firstOpenSlot(date: string, now: Date, refused?: RefusedTime[]): Slot {
+  const open = SLOTS.filter((slot) => slotProblem({ date, slot }, now) !== "over");
+  return open.find((slot) => !isRefused({ date, slot }, refused)) ?? open[0] ?? "evening";
+}
+
+export function isRefused({ date, slot }: DeliverySlot, refused: RefusedTime[] = []): boolean {
+  return refused.some((time) => (time.date ?? date) === date && (time.slot ?? slot) === slot);
+}
+
+/** What we can propose, without the times that they have refused. If nothing is left, all of them: they may change their mind. */
+export function slotsToOffer(now: Date, refused?: RefusedTime[]): DeliverySlot[] {
+  const all = daysToOffer(now).flatMap((date) => SLOTS.map((slot) => ({ date, slot })));
+  const left = all.filter((slot) => !isRefused(slot, refused));
+  return left.length > 0 ? left : all;
+}
+
+/** They have refused every time that we can propose. */
+export function nothingSuits(now: Date, refused?: RefusedTime[]): boolean {
+  return slotsToOffer(now, refused).every((slot) => isRefused(slot, refused));
 }
 
 /** The days we name ourselves. Today the courier may be on the road already, so we take it only when the customer asks. */

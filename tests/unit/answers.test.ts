@@ -45,6 +45,14 @@ eachLanguage("answers to tap, in %s", (language) => {
     }
   });
 
+  it("leaves out the times that they have refused", () => {
+    const refuse = { en: "Not tomorrow", hinglish: "kal nahi", hi: "कल नहीं", ta: "நாளைக்கு வேண்டாம்" }[language];
+    const buttons = buttonsOf(new PureChat({}, language).say(refuse));
+    expect(buttons).toHaveLength(3);
+    const booked = buttons.map((slot) => new PureChat({}, language).say(refuse).say(slot).say("yes").sent);
+    expect(booked).toEqual(["morning", "afternoon", "evening"].map((slot) => [{ action: "reattempt", date: "2026-12-28", slot }]));
+  });
+
   it("names what to change", () => {
     const askWhat = () => new PureChat({}, language).say({ en: "Something else", hinglish: "Kuch badalna hai", hi: "कुछ बदलना है", ta: "வேற மாதிரி மாற்றணும்" }[language]);
     expect(asks(askWhat())).toBe("change");

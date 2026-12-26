@@ -3,15 +3,20 @@ import { cityOfPincode } from "./cities";
 import { isOtherScript } from "./language";
 import type { Part, TextKey } from "./messages";
 import { hasHouseNumber, isOnlyADoor } from "./read-address";
+import type { Choice } from "./policy";
 import type { AddressParts, Reading, Say } from "./reading";
 import {
   firstOpenSlot,
+  isRefused,
   nearestSlot,
+  nothingSuits,
   otherSlotThan,
   slotProblem,
+  slotsToOffer,
   suggestSlot,
   toDate,
   type DeliverySlot,
+  type RefusedTime,
 } from "./slots";
 import { askedPart, type AddressPart, type AgentState, type ChatStatus, type Facts, type Question, type YesNoQuestion } from "./state";
 
@@ -50,6 +55,8 @@ interface Turn {
 
 /** After this many messages in a row that we do not understand, a person takes over. */
 const GIVE_UP_AT = 3;
+/** The same question again and again, and no answer that we can work with: then too, a person takes over. */
+const ASK_AGAIN_AT_MOST = 4;
 
 // --- The first message ------------------------------------------------------------------------------
 
@@ -71,7 +78,7 @@ export function openChat(facts: Facts, now: Date, { languageIsGuessed = false } 
       { say: "hello" },
       ...parts,
       ...(question ? [{ say: "question", question } as const] : []),
-      ...(languageIsGuessed ? [{ say: "any_language" } as const] : []),
+      ...(languageIsGuessed && facts.policy.languages.length > 1 ? [{ say: "any_language" } as const] : []),
       { say: "how_to_stop" },
     ],
     changes: [],
@@ -81,9 +88,9 @@ export function openChat(facts: Facts, now: Date, { languageIsGuessed = false } 
   if (facts.booked) return open(null, "resolved", { say: "all_set" });
   const what: Part = { say: text };
   if (issue) return open({ ask: issue }, "open", what);
-  if (text === "refused" || text === "not_ordered") return open(suggestion(facts, now, true), "open", what);
-  if (text === "no_cash" && facts.isCod) return open(offer([{ action: "prepaid" }], true), "open", what);
-  return open(suggestion(facts, now), "open", what);
+  if (text === "refused" || text === "not_ordered") return open(suggestion({ state, facts, now }, true), "open", what);
+  if (text === "no_cash" && facts.isCod && mayChange(facts, "prepaid")) return open(offer([{ action: "prepaid" }], true), "open", what);
+  return open(suggestion({ state, facts, now }), "open", what);
 }
 
 type Cause = { text: Exclude<TextKey, "bad_pincode" | "not_served" | "waiting_for_tms">; issue: AddressPart | null };
@@ -112,10 +119,10 @@ function causeOf({ reasonCode, courierRemark }: Facts): Cause {
 
 /** The one reminder: the same question again. If the slot we offered is over by now, a new one. */
 export function remind({ state, facts, now }: { state: AgentState; facts: Facts; now: Date }): Decision {
-  const question = stillPossible(state.question, now) ?? suggestion(facts, now);
+  const question = stillPossible(state, now) ?? suggestion({ state, facts, now });
   return {
     rule: "no answer: one reminder",
-    state: { ...state, question },
+    state: { ...state, question, again: undefined },
     status: "open",
     reply: [{ say: "reminder" }, { say: "question", question }],
     changes: [],
@@ -130,14 +137,16 @@ export function carryOn({ state, facts, now }: { state: AgentState; facts: Facts
   const rule = "back from a person";
   if (facts.booked || facts.isReturning) return { rule, state: idle(state), status: "resolved", reply: [], changes: [] };
   const nothingNew: Reading = { language: null, says: [], day: null, slot: null, address: null, unread: [] };
-  const turn: Turn = { state: { ...state, question: null, addressAsks: 0 }, status: "open", reading: nothingNew, facts, now, pincode: "unknown" };
+  const turn: Turn = { state: { ...state, question: null, addressAsks: 0, again: undefined }, status: "open", reading: nothingNew, facts, now, pincode: "unknown" };
   return { rule, ...nextStep(turn, turn.state) };
 }
 
 /** Answers that are also good ones when a person gives them. "I did not understand that" is not. */
 const WORTH_SUGGESTING = [
+  "another time does not suit",
   "the time does not suit",
   "customer wants something",
+  "there is no landmark",
   "customer said no",
   "discount or refund",
   "question about the order",
@@ -150,28 +159,33 @@ export function suggestedAnswer({ rule, status, reply }: Decision): Part[] | nul
   return WORTH_SUGGESTING.includes(rule) && status !== "needs_human" && reply.length > 0 ? reply : null;
 }
 
-function stillPossible(question: Question | null, now: Date): Question | null {
+function stillPossible({ question, refused }: AgentState, now: Date): Question | null {
   if (question?.ask !== "yes_no") return question;
   const offer = question.offer.map((change) =>
-    change.action === "reattempt" && slotProblem(change, now) ? { ...change, ...nearestSlot(change, now) } : change,
+    change.action === "reattempt" && slotProblem(change, now) ? { ...change, ...nearestSlot(change, now, refused) } : change,
   );
   return { ...question, offer };
 }
 
 // --- Every message after that -----------------------------------------------------------------------
 
+/** What a rule returns. It has the name from the list below, unless it says otherwise. */
+type Ruling = Omit<Decision, "rule"> & { rule?: string };
+
 /** From top to bottom. The first rule that applies decides. */
-const RULES: [name: string, rule: (turn: Turn) => Omit<Decision, "rule"> | null][] = [
+const RULES: [name: string, rule: (turn: Turn) => Ruling | null][] = [
   ["customer said STOP", stopMessages],
   ["wrong number", stayDiscreet],
   ["parcel is going back", explainReturn],
   ["customer agreed", agree],
   ["customer already has it", alreadyReceived],
   ["customer needs time", waitForThem],
+  ["another time does not suit", staysWithTheOffer],
   ["the time does not suit", askForAnotherTime],
   ["insists on a pincode", insistsOnPincode],
   ["customer wants something", request],
   ["customer wants a person", askForPerson],
+  ["there is no landmark", goOnWithoutLandmark],
   ["customer said no", decline],
   ["discount or refund", refuseDiscount],
   ["abuse", endPolitely],
@@ -182,12 +196,58 @@ const RULES: [name: string, rule: (turn: Turn) => Omit<Decision, "rule"> | null]
   ["not understood", notUnderstood],
 ];
 
-export function decide(turn: Turn): Decision {
+export function decide(message: Turn): Decision {
+  const turn = { ...message, state: rememberRefusals(message) };
   for (const [name, rule] of RULES) {
     const decision = rule(turn);
-    if (decision) return { rule: name, ...decision };
+    if (decision) return notInCircles(turn, withinPolicy(turn, { rule: name, ...decision }));
   }
   throw new Error("The last rule always decides");
+}
+
+/**
+ * "Not tomorrow", "mornings are difficult for me". We do not propose such a time again, in this message or in a later
+ * one. When they name it themselves, "okay, then tomorrow", it suits them after all.
+ */
+function rememberRefusals({ state, reading, now }: Turn): AgentState {
+  const { day, slot, times } = reading;
+  const date = day && toDate(day, now);
+  const suitsNow = (time: RefusedTime) => (!time.date || time.date === date) && (!time.slot || time.slot === slot);
+  const added = (times?.refused ?? [])
+    .map((time) => ({ date: time.day && toDate(time.day, now), slot: time.slot === "any" ? null : time.slot }))
+    .filter((time) => time.date || time.slot);
+  const refused = [...(state.refused ?? []).filter((time) => !suitsNow(time)), ...added].slice(-10);
+  return refused.length > 0 || state.refused ? { ...state, refused } : state;
+}
+
+/**
+ * The rules offer only what the brand allows. This is the last check, for a brand that has changed its mind
+ * between our question and the "yes": what it does not allow is never sent.
+ */
+function withinPolicy(turn: Turn, decision: Decision): Decision {
+  const isAllowed = decision.changes.every(({ action }) => action === "reattempt" || action === "opt_out" || mayChange(turn.facts, action));
+  return isAllowed ? decision : leaveItToTheTeam(turn);
+}
+
+/** Counts how often we ask the same question in a row, and remembers a yes that was not clear enough. */
+function notInCircles(turn: Turn, decision: Decision): Decision {
+  const { question: before, again } = turn.state;
+  const { question } = decision.state;
+  if (!before || !question || !isTheSame(before, question)) return { ...decision, state: { ...decision.state, again: undefined } };
+  const isAskedAgain = decision.reply.some((part) => part.say === "question");
+  // Our proposal has become their own wish. The same day, but a step forward.
+  const isAStep = before.ask === "yes_no" && question.ask === "yes_no" && before.ours && !question.ours;
+  const times = isAStep ? 0 : (again?.times ?? 0) + (isAskedAgain ? 1 : 0);
+  if (times > ASK_AGAIN_AT_MOST) return { rule: "going round in circles", ...handOver(turn) };
+  return { ...decision, state: { ...decision.state, again: { times, heardYes: Boolean(again?.heardYes) || has(turn, "yes") } } };
+}
+
+/** "Shall we come tomorrow morning?" and "Please check: tomorrow morning" ask for the same yes. */
+function isTheSame(before: Question, now: Question): boolean {
+  if (before.ask !== "yes_no" || now.ask !== "yes_no") return before.ask === now.ask;
+  // The database gives the fields back in another order.
+  const [one, other] = [before, now].map(({ offer }) => JSON.stringify(offer.map((change) => Object.entries(change).sort())));
+  return one === other && before.showAddress === now.showAddress;
 }
 
 /** STOP is absolute: the chat is closed at once, even if the TMS needs longer to hear about it. */
@@ -227,7 +287,7 @@ function explainReturn(turn: Turn) {
 function agree(turn: Turn) {
   const { state, facts, now } = turn;
   const question = state.question;
-  if (question?.ask !== "yes_no" || !matchesOffer(turn, question)) return null;
+  if (question?.ask !== "yes_no" || !matchesOffer(turn, question) || !isClear(turn, question)) return null;
 
   // The "yes" may come hours later, when the slot is over.
   const slot = question.offer.find((change) => change.action === "reattempt");
@@ -243,21 +303,22 @@ function agree(turn: Turn) {
 }
 
 function matchesOffer(turn: Turn, question: YesNoQuestion): boolean {
-  const { reading, now } = turn;
-  const { day, slot, address, unread } = reading;
+  const { reading, facts, now } = turn;
+  const { day, slot, address } = reading;
   const find = <A extends WriteIntent["action"]>(action: A) =>
     question.offer.find((c): c is Extract<WriteIntent, { action: A }> => c.action === action);
   const [booking, newAddress, prepaid, rto] = [find("reattempt"), find("address"), find("prepaid"), find("rto")];
 
   const differs =
-    has(turn, "no", "change", "change_when", "change_payment", "not_yet", "address_wrong", "discount") ||
-    has(turn, "human", "received", "question", "off_topic", "no_cash") ||
+    has(turn, "no", "change", "change_when", "change_payment", "not_yet", "address_wrong", "discount", "human", "received") ||
+    (has(turn, "no_landmark") && newAddress?.landmark) ||
     (day && toDate(day, now) !== booking?.date) ||
     (slot && slot !== "any" && slot !== booking?.slot) ||
     (slot === "any" && !booking) ||
     (address && !(newAddress && sameAddress(address, newAddress))) ||
-    (has(turn, "pay_online") && !prepaid) ||
-    (has(turn, "pay_cash") && prepaid) ||
+    // Once the parcel is on online payment, "yes, I will pay online" is nothing new. Cash would be.
+    (has(turn, "pay_online", "no_cash") && facts.isCod && !prepaid) ||
+    (has(turn, "pay_cash") && (prepaid || !facts.isCod)) ||
     (has(turn, "return") && !rto) ||
     (has(turn, "deliver") && rto);
   if (differs) return false;
@@ -266,9 +327,20 @@ function matchesOffer(turn: Turn, question: YesNoQuestion): boolean {
   const isTheirAddress = newAddress && !question.ours && has(turn, "address_ok");
   const repeated =
     (!booking || (day && slot)) && (!newAddress || address) && (!prepaid || has(turn, "pay_online")) && (!rto || has(turn, "return"));
-  // One word can turn it around: "yes, us time koi ni hoga" is "yes, nobody will be there". So a "yes" with a
-  // word we do not know is asked again.
-  return unread.length === 0 && Boolean(has(turn, "yes") || isTheirAddress || (!question.ours && repeated));
+  return Boolean(has(turn, "yes") || isTheirAddress || (!question.ours && repeated));
+}
+
+/**
+ * One word can turn it around: "yes, us time koi ni hoga" is "yes, nobody will be there". So a yes with a word that we
+ * do not know, or with a question beside it, is asked again. Who then says yes a second time, means it.
+ * A return cannot be undone. There they must also say themselves that the parcel should go back.
+ */
+function isClear(turn: Turn, question: YesNoQuestion): boolean {
+  const { reading, state } = turn;
+  const asksUs = has(turn, "off_topic") || (has(turn, "question") && !reading.endsWithYes);
+  if (reading.unread.length === 0 && !asksUs) return true;
+  const isSecondYes = has(turn, "yes") && state.again?.heardYes;
+  return Boolean(isSecondYes) && (!offers(question, "rto") || has(turn, "return"));
 }
 
 function alreadyReceived(turn: Turn) {
@@ -289,16 +361,25 @@ function waitForThem(turn: Turn) {
   return question ? say(turn, [...before, { say: "take_your_time" }], { status: "open" }) : repeat(turn, before);
 }
 
+/** "Not on Monday", when we have offered tomorrow evening. That still suits them, so our question stands. */
+function staysWithTheOffer(turn: Turn) {
+  const { state, reading } = turn;
+  const slot = offeredSlot(state.question);
+  if (!slot || !refusesATime(turn) || hasDetails(turn) || isRefused(slot, state.refused)) return null;
+  const saysMore = reading.says.some((say) => !["yes", "no", "change", "change_when", "deliver", "question", "thanks"].includes(say));
+  return saysMore ? null : repeat(turn, answersFirst(turn));
+}
+
 /** "The address is right, but I won't be home then", "I want it, but not at that time": keep the rest, and ask when. */
 function askForAnotherTime(turn: Turn) {
   const { state, facts } = turn;
   const slot = state.question ? offeredSlot(state.question) : facts.booked;
   if (!slot || !has(turn, "no") || !has(turn, "deliver", "address_ok") || hasDetails(turn)) return null;
   if (has(turn, "return", "pay_online", "address_wrong", "human")) return null;
-  const { state: next } = collect(turn);
+  const next = { ...turn, state: collect(turn).state };
   // With a link to pay in the same offer, the "no" may be for that.
-  const question: Question = offers(state.question, "prepaid") ? { ask: "change" } : { ask: "day" };
-  return askAgainWith({ ...turn, state: { ...next, draft: { ...next.draft, date: undefined, slot: undefined } } }, answersFirst(turn), question);
+  const isUnclear = offers(state.question, "prepaid") && !refusesATime(turn);
+  return isUnclear ? askAgainWith(withoutTime(next), answersFirst(turn), { ask: "change" }) : askForTheTime(next, answersFirst(turn));
 }
 
 /** "But 560001 is right!" It may well be. We cannot deliver there, so asking again would go round in circles. */
@@ -321,21 +402,25 @@ function request(turn: Turn) {
 
   const before = answersFirst(turn);
   if (has(turn, "return")) {
-    // "Cancel it. Or come on Monday": never guess between the two.
-    if (wantsDelivery(turn)) return askAgainWith(turn, before, suggestion(facts, turn.now, true));
+    // "Cancel it. Or come on Monday": never guess between the two. We ask, about their own Monday.
+    if (wantsDelivery(turn)) return askAgainWith(turn, before, deliverOrReturn(facts, wishedSlot(turn)));
+    if (!mayChange(facts, "rto")) return leaveItToTheTeam(turn, before);
     return askAgainWith(turn, before, offer([{ action: "rto", reason: "Customer does not want it" }], false));
   }
   // The TMS can switch a parcel to online payment, but not back.
   if (has(turn, "pay_cash") && !facts.isCod) return handOver(turn);
   if (has(turn, "pay_online") && !facts.isCod) before.push({ say: facts.paymentLink ? "pay_here" : "link_will_come" });
 
-  const { state, parts } = collect(turn);
+  const { state, parts } = collect({ ...turn, state: withoutLandmark(turn.state) });
   before.push(...parts);
   if (parts.some((part) => part.say === "bad_pincode" || part.say === "not_served")) {
     return askAgainWith({ ...turn, state }, before, { ask: "pincode" });
   }
   const isOnlyNoCash = has(turn, "no_cash") && !wantsDelivery(turn) && !reading.address;
-  if (isOnlyNoCash && facts.isCod) return askAgainWith({ ...turn, state }, before, offer([{ action: "prepaid" }], true));
+  if (isOnlyNoCash && facts.isCod) {
+    if (mayChange(facts, "prepaid")) return askAgainWith({ ...turn, state }, before, offer([{ action: "prepaid" }], true));
+    if (!has(turn, "pay_online")) before.push({ say: "only_cash" });
+  }
   return nextStep(turn, state, before);
 }
 
@@ -345,21 +430,34 @@ function askForPerson(turn: Turn) {
   return handOver(turn, has(turn, "discount") ? [{ say: "no_promise" }] : []);
 }
 
+/** "There is no landmark here", which they may say again when we have long asked something else. It is no "no" to that. */
+function goOnWithoutLandmark(turn: Turn) {
+  if (!has(turn, "no_landmark")) return null;
+  const { question } = turn.state;
+  const isAboutTheAddress = askedPart(question) || offers(question, "address") || (question?.ask === "yes_no" && question.showAddress);
+  return isAboutTheAddress ? nextStep(turn, collect(turn).state) : repeat(turn, []);
+}
+
 function decline(turn: Turn) {
   const { state, facts, now } = turn;
   if (!has(turn, "no") || has(turn, "yes")) return null;
   const { question, draft } = state;
   switch (question?.ask) {
     case undefined:
+      if (facts.booked && isRefused(facts.booked, state.refused)) return askForTheTime(turn);
       return turn.status === "resolved" ? askAgainWith(turn, [], { ask: "change" }) : null;
     case "landmark":
-      return nextStep(turn, { ...state, draft: { ...draft, address: { ...draft.address, landmark: null } } });
+      return nextStep(turn, collect(turn).state);
     case "day":
-      return askAgainWith(turn, [], suggestion(facts, now, true));
+      // "Not on Monday" leaves the other days. A plain "no" does not.
+      if (refusesATime(turn) && !nothingSuits(now, state.refused)) return askAgainWith(turn, [], suggestion(turn));
+      return deliverNowOrReturn(turn);
     case "change":
       return nextStep(turn, state);
     case "yes_no": {
       const [first, ...others] = question.offer;
+      // "Not tomorrow" is about the day, whatever else we have asked beside it.
+      if (refusesATime(turn) && offeredSlot(question)) return askForTheTime(turn);
       if (question.orReturn) return askAgainWith(turn, [], offer([{ action: "rto", reason: "Customer does not want it" }], false));
       if (others.length > 0 || question.showAddress) return askAgainWith(turn, [], { ask: "change" });
       switch (first?.action) {
@@ -370,7 +468,7 @@ function decline(turn: Turn) {
         case "address":
           return nextStep(turn, { ...state, addressIssue: "address", addressWrong: true, draft: { ...draft, address: undefined } });
         default:
-          return askAgainWith({ ...turn, state: { ...state, draft: { ...draft, date: undefined, slot: undefined } } }, [], { ask: "day" });
+          return askForTheTime(turn);
       }
     }
     default:
@@ -383,7 +481,7 @@ function refuseDiscount(turn: Turn) {
   const { question } = turn.state;
   if (!question && turn.facts.booked) return repeat(turn, [{ say: "no_promise" }]);
   const isBusy = question && (question.ask !== "yes_no" || !question.ours);
-  return askAgainWith(turn, [{ say: "no_promise" }], isBusy ? question : suggestion(turn.facts, turn.now, true));
+  return askAgainWith(turn, [{ say: "no_promise" }], isBusy ? question : suggestion(turn, true));
 }
 
 /** No argument, a way to reach a person, and nothing changes in the TMS. */
@@ -403,12 +501,10 @@ function backToDelivery(turn: Turn) {
 
 /** They want something else. When they have already said what, the next question is about that. */
 function askWhatToChange(turn: Turn) {
-  const { state, facts } = turn;
-  if (has(turn, "change_when")) {
-    const draft = { ...state.draft, date: undefined, slot: undefined };
-    return askAgainWith({ ...turn, state: { ...state, draft } }, [], { ask: "day" });
-  }
+  const { facts } = turn;
+  if (has(turn, "change_when")) return askForTheTime(turn);
   if (has(turn, "change_payment")) {
+    if (facts.isCod && !mayChange(facts, "prepaid")) return repeat(turn, [{ say: "only_cash" }]);
     if (facts.isCod) return askAgainWith(turn, [], offer([{ action: "prepaid" }], true));
     return repeat(turn, [{ say: facts.paymentLink ? "pay_here" : "link_will_come" }]);
   }
@@ -420,7 +516,9 @@ function smallTalk(turn: Turn) {
   const { reading, state } = turn;
   if (reading.unread.length > 0) return null;
   const isAnswerless = state.question !== null && state.question.ask !== "yes_no" && has(turn, "yes", "no");
-  return isAnswerless ? null : repeat(turn, []);
+  if (!isAnswerless) return repeat(turn, []);
+  const next = withoutLandmark(state);
+  return next === state ? null : nextStep(turn, next);
 }
 
 function notUnderstood(turn: Turn) {
@@ -452,12 +550,12 @@ interface AfterWrites {
 
 /** What to tell the customer, now that we know what really happened. */
 export function afterWrites(chat: AfterWrites, outcomes: WriteOutcome[]): Decision {
-  const { facts, now } = chat;
+  const { facts } = chat;
   const result = (rule: string, status: ChatStatus, reply: Part[], question: Question | null = null, draft: AgentState["draft"] = {}) => ({
     rule,
     status,
     reply: [...reply, ...(question ? [{ say: "question", question } as const] : [])],
-    state: { ...settled(chat.state, outcomes), draft, question, stuck: 0 },
+    state: { ...settled(chat.state, outcomes), draft, question, stuck: 0, again: undefined },
     changes: [],
   });
 
@@ -469,7 +567,7 @@ export function afterWrites(chat: AfterWrites, outcomes: WriteOutcome[]): Decisi
   if (!failed) {
     if (facts.isReturning || facts.booked) return result("confirmed by the TMS", "resolved", reply);
     // A new address alone brings no parcel. Agree on a day as well.
-    return result("confirmed by the TMS", "open", reply, suggestion(facts, now));
+    return result("confirmed by the TMS", "open", reply, suggestion(chat));
   }
   if (failed.status === "waiting") {
     const waiting = outcomes.filter((o) => o.status === "waiting").map((o) => o.change);
@@ -480,7 +578,7 @@ export function afterWrites(chat: AfterWrites, outcomes: WriteOutcome[]): Decisi
     if (code === "OPTED_OUT") return result("refused by the TMS: opted out", "opted_out", []);
     if (change.action === "reattempt" && (code === "SUNDAY" || code === "BAD_DATE")) {
       const why: Part = { say: code === "SUNDAY" ? "no_sunday" : "slot_over" };
-      return result("slot refused by the TMS", "open", [...reply, why], offer([{ action: "reattempt", ...nextBest(change, now) }], true));
+      return result("slot refused by the TMS", "open", [...reply, why], offer([{ action: "reattempt", ...nextBest(change, chat) }], true));
     }
     if (change.action === "address" && (code === "NOT_SERVICEABLE" || code === "BAD_PINCODE")) {
       const { line1, landmark, pincode } = change;
@@ -501,7 +599,7 @@ export function afterDeskWrites({ state, status, facts }: AfterWrites, outcomes:
     rule,
     status: next,
     reply,
-    state: { ...settled(state, outcomes), draft, question: null, stuck: 0 },
+    state: { ...settled(state, outcomes), draft, question: null, stuck: 0, again: undefined },
     changes: [],
   });
   // They have told the person, for example on the phone. "We will not write again" would be one more message.
@@ -533,10 +631,10 @@ function settled(state: AgentState, outcomes: WriteOutcome[]): AgentState {
   return hasNewAddress ? { ...state, addressIssue: null, addressWrong: false, addressAsks: 0 } : state;
 }
 
-function nextBest(refused: DeliverySlot, now: Date): DeliverySlot {
-  const best = nearestSlot({ date: refused.date, slot: refused.slot }, now);
-  // The TMS has just refused this very slot. Take the next day.
-  return best.date === refused.date && best.slot === refused.slot ? suggestSlot(now, refused.slot) : best;
+/** The TMS has just refused this very slot. Take the next one. */
+function nextBest({ date, slot }: DeliverySlot, { state, now }: AfterWrites): DeliverySlot {
+  const best = nearestSlot({ date, slot }, now, state.refused);
+  return best.date === date && best.slot === slot ? suggestSlot(now, slot, state.refused) : best;
 }
 
 // --- Building the next question ---------------------------------------------------------------------
@@ -562,7 +660,7 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
       refusedPincode = parts.some((part) => part.say === "not_served") ? given.pincode : undefined;
     }
     // We ask for a landmark once. Any other answer means there is none.
-    if (state.question?.ask === "landmark") address.landmark ??= null;
+    if (state.question?.ask === "landmark" || has("no_landmark")) address.landmark ??= null;
     draft.address = address;
   } else if (has("address_wrong")) {
     addressIssue ??= "address";
@@ -572,14 +670,27 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
     addressWrong = false;
     draft.address = undefined;
   }
+  // "Which landmark is nearby? Reply NO if there is none." Where nobody doubts the address, it does not matter.
+  const hasNoLandmark = has("no_landmark") || (has("no") && state.question?.ask === "landmark");
+  if (!given && hasNoLandmark && (draft.address || addressIssue)) draft.address = { ...draft.address, landmark: null };
 
-  if (reading.day) draft.date = toDate(reading.day, now);
-  if (reading.slot) {
-    // "Evening is better" keeps the day we have just offered, or booked.
-    draft.date ??= currentSlot(state.question, facts, now).date;
-    draft.slot = reading.slot === "any" ? firstOpenSlot(draft.date, now) : reading.slot;
+  // What they name now counts. The other half stays, unless the two together are a time that they have refused.
+  const date = reading.day ? toDate(reading.day, now) : undefined;
+  const slot = reading.slot && reading.slot !== "any" ? reading.slot : undefined;
+  if (date) {
+    draft.date = date;
+    if (draft.slot && isRefused({ date, slot: draft.slot }, state.refused)) draft.slot = undefined;
   }
-  if (has("pay_online") && facts.isCod) draft.prepaid = true;
+  if (reading.slot) {
+    const keepsTheDay = draft.date && (date || !slot || !isRefused({ date: draft.date, slot }, state.refused));
+    // "Evening is better" is about the day that we have just offered, or booked.
+    if (!draft.date || !keepsTheDay) draft.date = completed({ slot }, { state, facts, now }).date;
+    draft.slot = slot ?? firstOpenSlot(draft.date, now, state.refused);
+  }
+  if (has("pay_online") && facts.isCod) {
+    if (mayChange(facts, "prepaid")) draft.prepaid = true;
+    else parts.push({ say: "only_cash" });
+  }
   if (has("pay_cash")) draft.prepaid = undefined;
   if (has("pay_cash") && offers(state.question, "prepaid")) parts.push({ say: "cash_is_fine" });
   return { state: { ...state, draft, addressIssue, addressWrong, refusedPincode, stuck: 0 }, parts };
@@ -603,7 +714,7 @@ function onePieceMore({ draft, question }: AgentState, given: AddressParts, { ad
 }
 
 /** The next question: the missing part of the address, or a read-back of everything we have. */
-function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Omit<Decision, "rule"> {
+function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Ruling {
   const { facts, now } = turn;
   const missing = missingPart(state, facts);
   if (missing) {
@@ -615,6 +726,7 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Omit<Deci
     // The address we have is wrong, and we cannot get the right one. A courier would come for nothing.
     if (state.draft.address || state.addressWrong) return handOver(turn);
   }
+  if (state.draft.address && !mayChange(facts, "address")) return leaveItToTheTeam({ ...turn, state }, before);
   // Only the courier doubts the address, and the customer talks about the delivery instead. Show it
   // in the read-back, so that one "yes" confirms both.
   const showAddress = missing !== null;
@@ -625,18 +737,17 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Omit<Deci
   if (draft.prepaid) changes.push({ action: "prepaid" });
   if (!draft.date && !draft.slot && changes.length === 0) {
     if (facts.booked) return say({ ...turn, state }, [...before, { say: "all_set" }], { status: "resolved", question: null });
-    return askAgainWith({ ...turn, state }, before, { ...suggestion(facts, now), showAddress });
+    return askAgainWith({ ...turn, state }, before, { ...suggestion(turn), showAddress });
   }
 
   let isOurs = false;
   if (draft.date || draft.slot) {
-    const current = currentSlot(turn.state.question, facts, now);
-    let slot: DeliverySlot = { date: draft.date ?? current.date, slot: draft.slot ?? current.slot };
+    let slot = completed({ date: draft.date, slot: draft.slot }, turn);
     isOurs = !draft.slot;
     const problem = slotProblem(slot, now);
     if (problem) {
       before = [...before, { say: { sunday: "no_sunday", too_far: "too_far", over: "slot_over" }[problem] } as Part];
-      slot = nearestSlot(slot, now);
+      slot = nearestSlot(slot, now, state.refused);
       isOurs = true;
       state = { ...state, draft: { ...draft, date: undefined } };
     }
@@ -647,6 +758,13 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Omit<Deci
     changes.push({ action: "reattempt", ...slot });
   }
   return askAgainWith({ ...turn, state }, before, { ...offer(changes, isOurs), showAddress });
+}
+
+/** We have asked for a landmark twice, and they talk about something else. It is useful, but no reason to stop. */
+function withoutLandmark(state: AgentState): AgentState {
+  const { question, again, draft } = state;
+  if (question?.ask !== "landmark" || !again?.times || !draft.address) return state;
+  return { ...state, draft: { ...draft, address: { ...draft.address, landmark: null } } };
 }
 
 /** How often we ask for an address before we go another way. */
@@ -672,14 +790,21 @@ function missingPart({ draft, addressIssue: issue }: AgentState, { address: onFi
 
 function completeAddress(given: NonNullable<AgentState["draft"]["address"]>, { address: onFile }: Facts): WriteIntent {
   const isNewStreet = given.line1 !== undefined && !isOnlyADoor(given.line1);
+  const isKnownDoor = given.line1 !== undefined && hasTheSameNumber(given.line1, onFile.line1);
   return {
     action: "address",
     // "Flat 302" alone is no address: keep the street we have.
-    line1: isNewStreet ? given.line1! : [given.line1, onFile.line1].filter(Boolean).join(", "),
+    line1: isNewStreet ? given.line1! : isKnownDoor ? onFile.line1 : [given.line1, onFile.line1].filter(Boolean).join(", "),
     landmark: given.landmark !== undefined ? given.landmark : isNewStreet ? null : onFile.landmark,
     city: (given.pincode && cityOfPincode(given.pincode)) || given.city || onFile.city,
     pincode: given.pincode ?? onFile.pincode,
   };
+}
+
+/** "House number is 108", and we have "108, Civil Lines" already. */
+function hasTheSameNumber(door: string, line1: string): boolean {
+  const [number, onFile] = [door, line1.split(",")[0]!].map((text) => text.match(/\d+\p{L}?/giu)?.join(" ").toLowerCase());
+  return number !== undefined && number === onFile;
 }
 
 // --- Small helpers ----------------------------------------------------------------------------------
@@ -709,14 +834,50 @@ function offer(changes: WriteIntent[], ours: boolean, orReturn = false): YesNoQu
   return { ask: "yes_no", offer: changes, ours, orReturn, showAddress: false };
 }
 
+type Chat = Pick<Turn, "state" | "facts" | "now">;
+
 /** Our own proposal, so that the customer can always answer with one word. */
-function suggestion(facts: Facts, now: Date, orReturn = false): YesNoQuestion {
-  return offer([{ action: "reattempt", ...suggested(facts, now) }], true, orReturn);
+function suggestion(chat: Chat, orReturn = false): YesNoQuestion {
+  const slot = suggested(chat);
+  return orReturn ? deliverOrReturn(chat.facts, slot) : offer([{ action: "reattempt", ...slot }], true);
 }
 
-function suggested(facts: Facts, now: Date): DeliverySlot {
+function refusesATime({ reading }: Turn): boolean {
+  return Boolean(reading.times?.refused.length);
+}
+
+function withoutTime(turn: Turn): Turn {
+  const { state } = turn;
+  return { ...turn, state: { ...state, draft: { ...state.draft, date: undefined, slot: undefined } } };
+}
+
+/** "Which day and time suit you?" We name only those that they have not refused. */
+function askForTheTime(turn: Turn, before: Part[] = []): Ruling {
+  const { refused } = turn.state;
+  if (nothingSuits(turn.now, refused)) return deliverNowOrReturn(withoutTime(turn), before);
+  return askAgainWith(withoutTime(turn), before, { ask: "day", ...(refused?.length ? { without: refused } : {}) });
+}
+
+/** No day suits them. If we may not offer a return either, a person has to talk to them. */
+function deliverNowOrReturn(turn: Turn, before: Part[] = []): Ruling {
+  const { facts, state, now } = turn;
+  if (!mayChange(facts, "rto")) return leaveItToTheTeam(turn, before);
+  const why: Part[] = nothingSuits(now, state.refused) ? [{ say: "too_far" }] : [];
+  return askAgainWith(turn, [...before, ...why], suggestion(turn, true));
+}
+
+/** "Yes" to get it, "no" to send it back. Where the agent may not send anything back, only the first half. */
+function deliverOrReturn(facts: Facts, slot: DeliverySlot): YesNoQuestion {
+  return offer([{ action: "reattempt", ...slot }], true, mayChange(facts, "rto"));
+}
+
+function mayChange({ policy }: Facts, action: Choice): boolean {
+  return policy.may.includes(action);
+}
+
+function suggested({ state, facts, now }: Chat): DeliverySlot {
   const slot = facts.reasonCode === "CUSTOMER_NOT_REACHABLE" ? otherSlotThan(facts.failedAt) : "morning";
-  return suggestSlot(now, slot);
+  return suggestSlot(now, slot, state.refused);
 }
 
 function offers(question: Question | null, action: WriteIntent["action"]): boolean {
@@ -728,9 +889,25 @@ function offeredSlot(question: Question | null): DeliverySlot | undefined {
   return question.offer.find((change) => change.action === "reattempt");
 }
 
-/** What a half-named slot refers to: "in the morning" or "on Monday" changes one half of this and keeps the other. */
-function currentSlot(question: Question | null, facts: Facts, now: Date): DeliverySlot {
-  return offeredSlot(question) ?? facts.booked ?? suggested(facts, now);
+/**
+ * "In the evening" and "on Monday" name only one half of a slot. The other half comes from the slot that we have just
+ * offered or booked, unless that is a time they have refused: then from the next one that they have not.
+ */
+function completed({ date, slot }: Partial<DeliverySlot>, chat: Chat): DeliverySlot {
+  const { state, facts, now } = chat;
+  const current = offeredSlot(state.question) ?? facts.booked ?? suggested(chat);
+  const wish = { date: date ?? current.date, slot: slot ?? current.slot };
+  if (!isRefused(wish, state.refused)) return wish;
+  const open = slotsToOffer(now, state.refused).filter((one) => (!date || one.date === date) && (!slot || one.slot === slot));
+  return open.find((one) => one.slot === wish.slot) ?? open[0] ?? wish;
+}
+
+/** The time they have named, as far as we can deliver then. */
+function wishedSlot(turn: Turn): DeliverySlot {
+  const { state, now } = turn;
+  const { date, slot } = collect({ ...turn, state: { ...state, draft: {} } }).state.draft;
+  const wish = completed({ date, slot }, turn);
+  return slotProblem(wish, now) ? nearestSlot(wish, now, state.refused) : wish;
 }
 
 /** Ops and the seller see this reason in the TMS. */
@@ -748,7 +925,7 @@ function sameAddress(typed: AddressParts, offered: Extract<WriteIntent, { action
 }
 
 function idle(state: AgentState): AgentState {
-  return { ...state, draft: {}, question: null, stuck: 0 };
+  return { ...state, draft: {}, question: null, stuck: 0, again: undefined };
 }
 
 function say(
@@ -774,7 +951,18 @@ function repeat(turn: Turn, before: Part[]): Omit<Decision, "rule"> {
   if (status === "closed" && before.length === 0) return silence(turn);
   if (status === "needs_human") return say(turn, [...before, { say: "person_is_coming" }]);
   if (facts.booked) return say(turn, [...before, { say: "all_set" }]);
-  return askAgainWith(turn, before, suggestion(facts, turn.now));
+  return askAgainWith(turn, before, suggestion(turn));
+}
+
+/** The brand wants a person to decide about this. What the customer has told us stays, so the person finds it in the forms. */
+function leaveItToTheTeam({ state, status }: Turn, before: Part[] = []): Decision {
+  return {
+    rule: "the brand leaves this to a person",
+    state: { ...state, question: null, stuck: 0, again: undefined },
+    status: "needs_human",
+    reply: [...before, { say: status === "needs_human" ? "person_is_coming" : "team_decides" }],
+    changes: [],
+  };
 }
 
 function handOver(turn: Turn, before: Part[] = []): Omit<Decision, "rule"> {

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql, type Column } from "drizzle-orm";
+import { policyOf } from "@/chat/facts";
 import type { Db } from "@/db/client";
 import {
   aiCalls,
@@ -83,6 +84,8 @@ export async function loadStory(db: Db, shipmentId: string) {
     /** The live chat, if there is one, and the person who has taken it over. */
     chat: live?.chat ?? null,
     handler: live?.handler ?? null,
+    /** What the brand wants from the agent in this chat. */
+    policy: await policyOf(db, live?.chat.channel ?? "web", shipment),
     entries: [...told, ...sent].sort((a, b) => a.order - b.order).map(({ entry }) => entry),
   };
 }

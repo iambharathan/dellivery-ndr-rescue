@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SLOTS, writeIntent } from "@/tms/types";
+import type { BrandPolicy } from "./policy";
 
 /**
  * What the agent remembers between two messages. Stored as JSON with the conversation.
@@ -13,6 +14,8 @@ import { SLOTS, writeIntent } from "@/tms/types";
 export const ADDRESS_PARTS = ["address", "house", "landmark", "pincode"] as const;
 export type AddressPart = (typeof ADDRESS_PARTS)[number];
 
+const refusedTimes = z.array(z.object({ date: z.iso.date().nullable(), slot: z.enum(SLOTS).nullable() }));
+
 const question = z.discriminatedUnion("ask", [
   z.object({
     ask: z.literal("yes_no"),
@@ -25,7 +28,9 @@ const question = z.discriminatedUnion("ask", [
     /** Show the address we have too: the courier could not find it, and the customer has not corrected it. */
     showAddress: z.boolean().default(false),
   }),
-  z.object({ ask: z.enum([...ADDRESS_PARTS, "day", "change"]) }),
+  /** Which day and time? `without` has the times that they have refused, so that we do not name them again. */
+  z.object({ ask: z.literal("day"), without: refusedTimes.optional() }),
+  z.object({ ask: z.enum([...ADDRESS_PARTS, "change"]) }),
 ]);
 export type Question = z.infer<typeof question>;
 export type YesNoQuestion = Extract<Question, { ask: "yes_no" }>;
@@ -46,6 +51,8 @@ export const agentState = z.object({
       })
       .optional(),
   }),
+  /** Days and times of day that do not suit the customer. We never propose them again. */
+  refused: refusedTimes.optional(),
   /** The part of the address that is wrong or missing, until it is fixed. */
   addressIssue: z.enum(ADDRESS_PARTS).nullable(),
   /** The customer said so themselves. Otherwise only the courier did. */
@@ -57,6 +64,8 @@ export const agentState = z.object({
   question: question.nullable(),
   /** Messages in a row that we did not understand. */
   stuck: z.number().int(),
+  /** We have asked the same question again: how often in a row, and whether they have said yes to it before. */
+  again: z.object({ times: z.number().int(), heardYes: z.boolean() }).optional(),
   /** Somebody else has this phone. We say nothing more about the parcel. */
   isWrongPerson: z.boolean().optional(),
 });
@@ -89,6 +98,8 @@ export interface Facts {
   reasonCode: string;
   courierRemark: string;
   failedAt: Date;
+  /** What the brand wants from us. */
+  policy: BrandPolicy;
 }
 
 /** The part of the address we have just asked for, so that "Hanuman temple" is read as a landmark. */

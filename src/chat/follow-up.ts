@@ -104,7 +104,7 @@ async function nextStep(
     return quietly("needs_human", "chat.parcel_unknown", "The TMS does not know this parcel any more");
   }
   if (await hasSaidStop(db, shipment, chat.channel)) return quietly("opted_out", "chat.stopped_elsewhere", "The customer has opted out elsewhere");
-  const facts = factsOf(shipment, event);
+  const facts = await factsOf(db, chat, shipment, event);
   if (facts.booked || facts.isReturning) return quietly("resolved", "chat.settled_elsewhere", "Somebody has already settled it in the TMS");
 
   await saveReply(deps, {

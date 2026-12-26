@@ -1,46 +1,18 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { startTransition, useActionState, useRef, useState, type KeyboardEvent, type ReactNode, type SubmitEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BUTTONS, FIELD } from "@/app/ui/styles";
-import type { DeskResult } from "@/chat/desk";
+import { Outcome, useSubmit } from "@/app/ui/submit";
 import type { Translated } from "@/db/schema";
 import type { WriteIntent } from "@/tms/types";
 import { changeParcel, closeChat, giveUpStuck, handBack, retryStuck, sendMessage, takeOver } from "./actions";
 
 /** Everything on the conversation page that a person can click. What it does is decided in src/chat/desk.ts. */
 
-function useDesk(action: (form: FormData) => Promise<DeskResult>) {
-  const [result, run, isPending] = useActionState(async (_: DeskResult | null, form: FormData): Promise<DeskResult> => {
-    try {
-      return await action(form);
-    } catch (error) {
-      unstable_rethrow(error);
-      return { ok: false, problem: "We could not reach the server. Please check the conversation before you try again." };
-    }
-  }, null);
-  const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-    // React itself would empty the form after every try, also after one that did not work.
-    event.preventDefault();
-    const form = new FormData(event.currentTarget, event.nativeEvent.submitter);
-    startTransition(() => run(form));
-  };
-  return { result, isPending, form: { action: run, onSubmit } };
-}
-
-function Outcome({ result }: { result: DeskResult | null }) {
-  const text = result?.ok ? result.note : result?.problem;
-  return (
-    <p role="status" className={`text-sm empty:hidden ${result?.ok ? "text-good" : "text-bad"}`}>
-      {text}
-    </p>
-  );
-}
-
 // --- Who has the chat -------------------------------------------------------------------------------
 
 export function TakeOver({ chatId, isUrgent, children }: { chatId: string; isUrgent: boolean; /** Who has it now. */ children: ReactNode }) {
-  const { result, isPending, form } = useDesk(() => takeOver(chatId));
+  const { result, isPending, form } = useSubmit(() => takeOver(chatId));
   return (
     <form {...form} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -55,8 +27,8 @@ export function TakeOver({ chatId, isUrgent, children }: { chatId: string; isUrg
 }
 
 export function HandBack({ chatId, isAllowed, children }: { chatId: string; isAllowed: boolean; /** What the agent will do. */ children: ReactNode }) {
-  const back = useDesk(() => handBack(chatId));
-  const close = useDesk((form) => closeChat(chatId, form));
+  const back = useSubmit(() => handBack(chatId));
+  const close = useSubmit((form) => closeChat(chatId, form));
   return (
     <div className="flex flex-col gap-4">
       {isAllowed && (
@@ -96,7 +68,7 @@ export function Composer({ chatId, suggestion, quickReplies }: { chatId: string;
   /** The text that we have asked them to think about again. */
   const [doubtful, setDoubtful] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const { result, isPending, form } = useDesk(async (given) => {
+  const { result, isPending, form } = useSubmit(async (given) => {
     const outcome = await sendMessage(chatId, given);
     if (outcome.ok) setText("");
     setDoubtful(!outcome.ok && outcome.canInsist ? text : null);
@@ -250,7 +222,7 @@ function Field({ label, ...input }: { label: string } & React.ComponentProps<"in
 /** One change in the TMS. With `sure`, it takes a second click. */
 function Change({ chatId, action, button, sure, children }: { chatId: string; action: WriteIntent["action"]; button: string; sure?: string; children: ReactNode }) {
   const [isAsking, setAsking] = useState(false);
-  const { result, isPending, form } = useDesk((given) => {
+  const { result, isPending, form } = useSubmit((given) => {
     if (sure && !isAsking) {
       setAsking(true);
       return Promise.resolve({ ok: true });
@@ -281,8 +253,8 @@ function Change({ chatId, action, button, sure, children }: { chatId: string; ac
 
 /** For a change that the TMS never answered clearly. */
 export function StuckForm({ chatId, canGiveUp }: { chatId: string; canGiveUp: boolean }) {
-  const retry = useDesk(() => retryStuck(chatId));
-  const giveUp = useDesk(() => giveUpStuck(chatId));
+  const retry = useSubmit(() => retryStuck(chatId));
+  const giveUp = useSubmit(() => giveUpStuck(chatId));
   const isPending = retry.isPending || giveUp.isPending;
   return (
     <div className="flex flex-col gap-2">

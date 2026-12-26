@@ -1,13 +1,16 @@
-import type { DayRef, Say } from "./reading";
+import type { DayRef, Say, Time, Times } from "./reading";
 import { dropRuledOut, forgetThePast, GAP, readWhen, type When } from "./when";
 import {
+  A_BARE_NO,
   ABOUT_SOMETHING_ELSE,
   ABOUT_THE_ADDRESS,
   anyOf,
   BARE_STOP,
+  FIRST_WORDS_OF_A_YES,
   MAY_STAND_NEXT_TO_A_TOPIC,
   MAY_STAND_NEXT_TO_STOP,
   MEANINGS,
+  NO_LANDMARK,
   NO_MORE_MESSAGES,
   NOT_NOW,
   NOT_WELCOME,
@@ -23,10 +26,16 @@ const REST = REST_OF_MEANINGS.map(([say, list]) => [say, pattern(list)] as const
 const TOPIC = TOPICS.map(([say, list]) => [say, pattern(list)] as const);
 const NEXT_TO_A_TOPIC = pattern(MAY_STAND_NEXT_TO_A_TOPIC);
 const STOP = pattern(BARE_STOP);
+const BARE_NO = pattern(A_BARE_NO);
+const OK_FIRST = new RegExp(`^ (?:${anyOf(FIRST_WORDS_OF_A_YES)}) `, "u");
 const NEXT_TO_STOP = pattern(MAY_STAND_NEXT_TO_STOP);
 const STOP_IN_OTHER_WORDS = NO_MORE_MESSAGES.map(
   ({ first, between, last }) => new RegExp(` (?:${anyOf(first)}) (?:(?:${anyOf(between)}) ){0,6}(?:${anyOf(last)}) `, "u"),
 );
+const NAMES_NO_LANDMARK = NO_LANDMARK.phrases.map(({ first, between, last }) => {
+  const around = `(?:${anyOf(NO_LANDMARK.around)})`;
+  return new RegExp(`(?<= )(?:${around} )?(?:${anyOf(first)}) (?:(?:${anyOf(between)}) ){0,4}(?:${anyOf(last)})(?: ${around})?(?= )`, "gu");
+});
 const SOMETHING_ELSE = pattern(ABOUT_SOMETHING_ELSE);
 const NOW = { message: pattern(NOT_NOW.message), not: pattern(NOT_NOW.not), time: pattern(NOT_NOW.time), forGood: pattern(NOT_NOW.forGood) };
 const WELCOME = STILL_WELCOME.map(({ enough, welcome }) => ({ enough: pattern(enough), welcome: pattern(welcome) }));
@@ -45,9 +54,12 @@ export interface Meaning {
   says: Set<Say>;
   /** "Ok", "theek hai": a yes when it stands alone, but next to a day only "that day suits me". */
   softYes: boolean;
+  /** "Ok, tomorrow morning". Not "is tomorrow morning ok?". */
+  beginsWithOk: boolean;
   day: DayRef | null;
   slot: When["slot"];
   unread: string[];
+  times: Times;
 }
 
 /**
@@ -64,6 +76,7 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
   const clauses = all
     .filter((clause) => !setAside.includes(clause))
     .map((clause) => forgetThePast(withoutNames(clause, names)))
+    .map((clause) => takeOutNoLandmark(clause, (say) => heard.add(say)))
     .map((clause) => takeOutTheAddress(clause, (say) => heard.add(say)))
     // "I will tell you tomorrow": that is the day of their answer, not of the delivery.
     .map((clause) => (clause.search(WILL_TELL_US) >= 0 ? readWhen(clause).text : clause));
@@ -75,15 +88,21 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
     }, left);
 
   const wanted = clauses.map(dropRuledOut);
-  const { day, slot, text: afterWhen } = readWhen(wanted.map((clause) => takeOut(clause, FIRST)).join("|"));
+  const refused = wanted.flatMap((clause) => clause.refused);
+  const parts = answerOnly(wanted.map(({ text }) => text)).map((clause) => takeOut(clause, FIRST));
+  const { text: afterWhen, days, slots, ...when } = readWhen(parts.join("|"));
   const left = takeOut(afterWhen, REST);
+  const times: Times = { days, slots, refused };
+  const { slot, ...chosen } = days.length > 1 || slots.length > 1 ? clearest(parts, left, when) : when;
+  // "Not on Monday morning, come in the evening": on the same Monday, then.
+  const day = chosen.day ?? (slot ? (refused.find((time) => time.day && time.slot)?.day ?? null) : null);
 
   // STOP counts more than anything else in the message.
   if (heard.has("opt_out") || clauses.some(isBareStop) || clauses.some(isStopInOtherWords)) {
-    return { says: new Set(["opt_out"]), softYes: false, day: null, slot: null, unread: [] };
+    return { says: new Set(["opt_out"]), softYes: false, beginsWithOk: false, day: null, slot: null, unread: [], times };
   }
   // "Kal nahi", and no other day: a no to the day we asked about.
-  if (wanted.join() !== clauses.join() && !day && !slot) heard.add("no");
+  if (refused.length > 0 && !day && !slot) heard.add("no");
 
   let unread = [left, ...setAside].join(" ").split(/[ |·]+/).filter(Boolean);
   // "Call me please", and nothing else. "Call me before you come" says more than that, and is for the courier.
@@ -106,10 +125,30 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
   return {
     says: new Set([...heard].filter((say): say is Say => say !== "ignore" && say !== "fine")),
     softYes: heard.has("fine"),
+    beginsWithOk: OK_FIRST.test(all[0] ?? "") && !/[?？]/.test(text),
     day,
     slot,
     unread,
+    times,
   };
+}
+
+/** "In the morning I leave for work, so evening": the part that we understand to the last word is the wish. */
+function clearest(parts: string[], left: string, all: Time): Time {
+  const rests = left.split("|");
+  const isClear = (_: string, i: number) => rests[i]!.replaceAll(GAP, "").trim() === "";
+  const { day, slot } = readWhen(parts.filter(isClear).join("|"));
+  return day || slot ? { day: day ?? all.day, slot: slot ?? (day ? null : all.slot) } : all;
+}
+
+/** "வேண்டாம், புதன்கிழமை மாலை": alone it means "I don't want it", but with a day beside it only "no, not then". */
+function answerOnly(clauses: string[]): string[] {
+  const namesATime = (clause: string) => {
+    const { days, slots } = readWhen(clause);
+    return days.length > 0 || slots.length > 0;
+  };
+  const isBareNo = (clause: string) => clause.search(BARE_NO) >= 0 && clause.replace(BARE_NO, GAP).replaceAll(GAP, "").trim() === "";
+  return clauses.some(isBareNo) && clauses.some(namesATime) ? clauses.map((clause) => (isBareNo(clause) ? " no " : clause)) : clauses;
 }
 
 /**
@@ -131,6 +170,15 @@ const CALL = /^(?:call|callback|phone|ring|कॉल|फोन|फ़ोन|க�
 const PAST_CALL = /\b(?:did|any|got|gets?|received|missed)\b/i;
 
 const ASKS_BACK = /[?？]\s*$|(?<![\p{L}\p{M}])(?:kya|kyaa|क्या)(?![\p{L}\p{M}])/iu;
+
+/** "There is no landmark here" is no "no" to "shall we come tomorrow?". */
+function takeOutNoLandmark(clause: string, hear: (say: Say) => void): string {
+  return NAMES_NO_LANDMARK.reduce((left, words) => {
+    const without = left.replace(words, GAP);
+    if (without !== left) hear("no_landmark");
+    return without;
+  }, clause);
+}
 
 /** Judgements about the address: they are neither a yes nor a no to anything else. */
 function takeOutTheAddress(clause: string, hear: (say: Say) => void): string {

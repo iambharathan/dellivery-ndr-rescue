@@ -1,4 +1,5 @@
 import { decide, type Decision } from "@/agent/decide";
+import { STANDARD } from "@/agent/policy";
 import type { Say, DayRef, Reading } from "@/agent/reading";
 import { SAYS } from "@/agent/reading";
 import type { AddressPart, AgentState, Facts, Question } from "@/agent/state";
@@ -52,6 +53,7 @@ const FACTS: Facts = {
   reasonCode: "CUSTOMER_NOT_REACHABLE",
   courierRemark: "Phone switched off",
   failedAt: new Date("2026-12-25T11:00:00+05:30"),
+  policy: STANDARD,
 };
 
 export function lastQuestion(asked: Asked | null = null): Question {

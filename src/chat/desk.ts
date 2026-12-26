@@ -87,7 +87,7 @@ const backToAgent = ({ accepted }: Conversation) => ({
 /** What the agent does when it gets the chat back. The console shows it before anybody clicks. */
 export async function nextOfAgent(deps: ChatDeps, chat: Conversation): Promise<Decision> {
   const { shipment, event } = await loadParcel(deps.db, chat);
-  const facts = factsOf(shipment, event);
+  const facts = await factsOf(deps.db, chat, shipment, event);
   // The TMS has not confirmed the last change yet. The next word is about that one.
   if (chat.accepted) return { rule: "waiting for the TMS", state: { ...chat.state, question: null }, status: "open", reply: [], changes: [] };
   return carryOn({ state: chat.state, facts, now: deps.now?.() ?? new Date() });
