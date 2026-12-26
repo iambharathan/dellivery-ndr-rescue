@@ -291,6 +291,11 @@ function HowWeTest() {
           meaning: `An AI wrote ${EXAMS.reduce((sum, { messages }) => sum + messages, 0)} messages without knowing our rules. A message counts as right if the agent takes the right next step at the first reading. Harmful is a wrong change, or a STOP that we have missed or only imagined.`,
         },
         {
+          name: "Chats at random",
+          meaning:
+            "Our computer plays a customer who says anything at any time: a new address, “yes”, an insult, “yes”. We built this after a mistake in our last check of the live site: when a person was called, the agent forgot the new address and booked the old one. With the version of that day, 11% of the deliveries in these chats went to an address in doubt. Now none does. We play 3,000 of them on every change.",
+        },
+        {
           name: "The judge is tested too",
           meaning: "We gave it agents that cheat: one that only says “Done!”, one that books twice, one that books before the yes, one that writes after STOP. It has to find each of them.",
         },

@@ -148,7 +148,8 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | "No, it's Flat 303", when they see the address | Changes only the flat, and shows the address again |
 | "The landmark is wrong" | Asks only for the landmark, and keeps the rest. When the street or two parts are wrong, it asks for the whole address |
 | "Sorry, my mistake, 560034" | Takes the pincode. The words beside it never end up in the street |
-| A street in another city | Needs its own pincode. The city always follows the pincode, so the two can never contradict each other |
+| A street in another city | Needs its own pincode, and its own landmark. The city always follows the pincode, so the two can never contradict each other |
+| "I have moved", and then they ask for a person, get angry, or talk about the payment | Keeps the new address until the TMS has it. Until then it books nothing to the old one. [Why](accuracy.md#a-new-address-that-was-forgotten) |
 | "There is no landmark here" | Goes on without one, and does not ask for it again |
 | "I will ask my mother and tell you" | "Take your time". The question stays open |
 | Wants a discount or a refund | Says that it cannot give one, then goes back to the delivery |

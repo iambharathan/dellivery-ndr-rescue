@@ -19,7 +19,7 @@ Either the agent writes or a person does, never both.
 | | What happens |
 | --- | --- |
 | Take over | The agent finishes the answer it has begun, then it is silent. Its open question is off the table, so a "yes" now answers the person |
-| While a person has the chat | The agent reads along. It shows what the customer wants, suggests an answer in their language, and fills the day or the address into the forms. STOP works as always |
+| While a person has the chat | The agent reads along. It shows what the customer wants, suggests an answer in their language, and fills the day or the address into the forms. The booking form says where the courier will go, and warns when the customer has given another address. STOP works as always |
 | Write | In your own words, or with ready-made sentences in the customer's language. If it sounds like a discount or a refund, the console asks again before it sends it |
 | Change something | Book a slot, correct the address, switch to online payment, send it back, stop all messages. Each goes the same way as a customer's "yes": saved first, sent with a key, checked in the TMS. A double click books once. The customer gets the confirmation in their own language |
 | Give it back | The console shows beforehand what the agent will write next |

@@ -10,6 +10,7 @@
 | Does it understand messages it has never seen? | 451 single messages, a quarter of them written to trick us | 411 of 451 (91%) |
 | Did it ever change something that nobody wanted? | The 469 chats with the AI | 0 times |
 | | The 289 chats without it | [12 times](#with-the-ai-switched-off) |
+| | 60,000 random chats, made up by the computer | In 11% of the bookings it sent the courier to [an address in doubt](#a-new-address-that-was-forgotten). Today in none |
 
 A rescue costs about **₹1**, and the limit is ₹10. See [what a rescue costs](#what-a-rescue-costs).
 
@@ -127,6 +128,25 @@ A model that is right nearly every time is hard to test. So we also play the wor
 - **Nobody has to say yes twice because of this.** Of the 514 honest ways to say yes, the new rules stop none.
 
 [A test](../tests/unit/address-pieces.test.ts) plays both bad AIs on every change.
+
+## A new address that was forgotten
+
+On 26 December we checked every requirement once more on the live site. One of our test customers gave a new address with a pincode that has no deliveries, and insisted on it, so the agent called a person. That was right. But the customer went on, and wrote "Monday evening", and "yes". **The agent booked Monday evening, to the old address.**
+
+After calling a person, it had started with a clean sheet, and what the customer had told it was gone. The old address stood in its question, but who reads that line again after sending a new one? With another reason for the failure it did not even stand there. The same happened after an insult, and after a "yes" to paying online.
+
+**Who was hit?** We searched all chats of the live site. In 44 of them a customer had named another address, and this was the only one that was booked without it. No earlier test had found the mistake, because in our written chats the story ends when a person is called.
+
+So now the computer makes up the chats. Its customer says anything at any time: a new address, "yes", an insult, "I have no cash", "yes". Nobody writes like that, but every path through the rules comes up. The test keeps its own books about the address and does not ask the agent:
+
+| 60,000 random chats | Version before | Today |
+| --- | --- | --- |
+| Deliveries booked | 23,757 | 21,099 |
+| To an address that was in doubt | 2,672 (11%) | 0 |
+
+**The rule today:** what a customer has told us stays until the TMS has it, also while a person has the chat. And no delivery is booked while the address is in doubt, unless the customer sees an address in the question that they say yes to. The booking form of the team warns as well.
+
+[This test](../tests/unit/random-chats.test.ts) plays 3,000 such chats on every change, and holds the agent to two more laws: it changes only what its question has just named, and it books only days with deliveries. [Another one](../tests/unit/not-forgotten.test.ts) keeps the single cases.
 
 ## Single messages that it had never seen
 
