@@ -90,6 +90,7 @@ we read    Flat 302, Shanti Apartments, Baner / Sai Mandir / 411021
 - **It works the other way round.** Nobody can list all names in India. So we do not look for names. We keep a list of about 52,600 everyday words that may pass, and hide every other word and nearly every number. A word that we forgot costs a little understanding. It does not give a customer away.
 - **Around an address the list is much shorter,** because streets are named with everyday words: "12, Station Road, Civil Lines".
 - **The name and the address of the parcel are always hidden,** whatever the lists say.
+- **What the AI loses is put back.** In "[W1] [N1], [W2] Tower" it cannot see that the [W1] is "Unit", and sometimes leaves it out. Our own rules read the same address. A part that was hidden from the AI and is missing in its answer [comes back](../src/ai/lost-pieces.ts). What it could see and left out stays out.
 - **We checked the lists** against 6,872 names of people. In an ordinary sentence 51 of them pass, because they are everyday words too, like "abhi" (now) or "along". Next to an address it is 15.
 - **Every call is saved:** the text exactly as it was sent, the answer and the cost, in the table `ai_calls`. So we can always show what has left our server.
 
@@ -100,23 +101,24 @@ The first rule that fits decides. Its name is also shown on the parcel's timelin
 1. customer said STOP
 2. wrong number
 3. parcel is going back
-4. customer agreed
-5. customer already has it
-6. customer needs time
-7. another time does not suit: "not on Monday", when we have offered tomorrow. Our question stays open
-8. the time does not suit
-9. insists on a pincode
-10. customer wants something: a day, a new address, to pay online, a return
-11. customer wants a person
-12. there is no landmark
-13. customer said no
-14. discount or refund
-15. abuse
-16. question about the order
-17. off topic
-18. wants a change
-19. small talk
-20. not understood
+4. says they have paid
+5. customer agreed
+6. customer already has it
+7. customer needs time
+8. another time does not suit: "not on Monday", when we have offered tomorrow. Our question stays open
+9. the time does not suit
+10. insists on a pincode
+11. customer wants something: a day, a new address, to pay online, a return
+12. customer wants a person
+13. there is no landmark
+14. customer said no
+15. discount or refund
+16. abuse
+17. question about the order
+18. off topic
+19. wants a change
+20. small talk
+21. not understood
 
 Two checks come after every rule. **Does the brand allow it?** A brand can keep address changes, online payment or returns for a person, see [the console](../ARCHITECTURE.md#the-console-and-the-customers-page). What it does not allow is never sent, even if the customer has just said yes to it. **Are we going round in circles?** When the agent has repeated the same question four times without any progress, a person takes over.
 
@@ -143,6 +145,8 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | A pincode with five digits, or one that Dellivery does not serve | Says so and asks again. It checks with the TMS before reading the address back. If the customer insists, a person takes over |
 | "Then deliver to the old address" | Forgets the new address and shows the old one again, together with a day. One yes confirms both. If the new one is in the TMS already, it is changed back |
 | "Not in the morning, tomorrow evening please" | The refused time is no wish. It can never be booked, even if the AI reads it as one |
+| "Can't you come today?", "I can't do UPI" | Not every "not" is a no. The first is a wish for today, and the second means cash. [One file](../src/agent/nots.ts) settles this before any other rule looks |
+| "Tomorrow evening. No, make it Monday" | The last word counts |
 | "Not tomorrow", and two messages later "in the evening" | Remembers it: offers Monday evening. A refused time comes back only when the customer names it, or when no other is left |
 | "The address is right, but I will not be home then" | Keeps the address and asks for another day |
 | "Flat 302", and nothing else | Asks for what is still missing, one thing at a time: the street, the pincode, a landmark. If the courier missed only the house number, it keeps the street on the parcel |
@@ -156,7 +160,9 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | Wants a discount or a refund | Says that it cannot give one, then goes back to the delivery |
 | Rude, or annoyed by our messages | One polite goodbye with a contact address. Nothing changes in the TMS. A real request opens the chat again |
 | "Who are you? Is this a fraud?" | Says which order it is about, with the parcel number |
+| "I have already paid" | For us it is cash on delivery, so a person looks it up. After our own payment link it is no surprise, and the chat goes on |
 | "I never ordered this" | Offers the return, and books it after a yes |
+| "I refused it by mistake" | Wants the parcel. "I ordered it by mistake" does not |
 | "Don't send it back!" | Is a wish to keep the parcel, although "send it back" is in it |
 | Changes their mind after booking | Reads the new wish back. After a yes, it replaces the old slot |
 | Says the parcel has already come, complains about the courier, or asks for a person | Hands over to a person, see [the console](../ARCHITECTURE.md#the-console-and-the-customers-page) |

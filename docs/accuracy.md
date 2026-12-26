@@ -34,6 +34,8 @@ A judge that always says yes would also give 300 of 300. So [we test the judge](
 | 36 of them, nine kinds of chat in four languages, through the two test hooks on both real sandboxes | 72 of 72 |
 | The same 36 on the live site, with the AI | 36 of 36 |
 
+**And 45 customers that nobody had played before.** On 27 December 2026 we wrote them new, in four languages and for all five reasons, and played them on the live site with nothing but the two test hooks. In 45 of 45 cases the TMS showed what the customer had agreed to. But some answers on the way were weak: to "Can't I just GPay it?" the agent said that cash is fine. [Such sentences are tests now](../tests/unit/from-outside.test.ts).
+
 ## Customers who are played by an AI
 
 `gpt-6.1-terra` played the customers with twelve manners: in a hurry, chatty, full of typos, careful with strangers, annoyed, indirect, unsure, mixing languages, and so on. It got the situation from a sample chat and what this customer wants. It never saw our code or the sentences of the sample.
