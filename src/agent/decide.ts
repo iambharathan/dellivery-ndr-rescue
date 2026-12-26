@@ -117,16 +117,21 @@ function causeOf({ reasonCode, courierRemark }: Facts): Cause {
   }
 }
 
-/** The one reminder: the same question again. If the slot we offered is over by now, a new one. */
-export function remind({ state, facts, now }: { state: AgentState; facts: Facts; now: Date }): Decision {
+/** The one reminder. */
+export function remind(chat: { state: AgentState; facts: Facts; now: Date }): Decision {
+  return { rule: "no answer: one reminder", status: "open", ...sameQuestion(chat, "reminder") };
+}
+
+/** They have picked up the phone: who is calling, and why. */
+export function pickUp({ status, ...chat }: { state: AgentState; status: ChatStatus; facts: Facts; now: Date }): Decision {
+  return { rule: "the customer has picked up", status, ...sameQuestion(chat, "call_hello") };
+}
+
+/** The open question again. If the slot we offered is over by now, a new one. */
+function sameQuestion({ state, facts, now }: { state: AgentState; facts: Facts; now: Date }, hello: "reminder" | "call_hello") {
   const question = stillPossible(state, now) ?? suggestion({ state, facts, now });
-  return {
-    rule: "no answer: one reminder",
-    state: { ...state, question, again: undefined },
-    status: "open",
-    reply: [{ say: "reminder" }, { say: "question", question }],
-    changes: [],
-  };
+  const reply: Part[] = [{ say: hello }, { say: "question", question }];
+  return { state: { ...state, question, again: undefined }, reply, changes: [] };
 }
 
 /**

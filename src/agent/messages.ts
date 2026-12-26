@@ -372,6 +372,26 @@ const TEXTS = {
     hi: (w) => `नमस्ते ${w.name}, आपके ${w.brand} पार्सल के बारे में एक छोटा सा रिमाइंडर। इसके बाद हम दोबारा याद नहीं दिलाएँगे।`,
     ta: (w) => `வணக்கம் ${w.name}, உங்கள் ${w.brand} பார்சல் பற்றி ஒரு சிறிய நினைவூட்டல். இதற்குப் பிறகு மீண்டும் நினைவூட்ட மாட்டோம்.`,
   },
+  // --- On the phone, see aloud.ts -----------------------------------------------------------------
+  call_hello: {
+    en: (w) => `Hello ${w.name}, this is an automatic call from Dellivery, about your ${w.brand} order.`,
+    hinglish: (w) => `Namaste ${w.name}, ye Dellivery ka automatic call hai, aapke ${w.brand} order ke baare mein.`,
+    hi: (w) => `नमस्ते ${w.name}, यह Dellivery का ऑटोमैटिक कॉल है, आपके ${w.brand} ऑर्डर के बारे में।`,
+    ta: (w) => `வணக்கம் ${w.name}, இது Dellivery நிறுவனத்தின் தானியங்கி அழைப்பு, உங்கள் ${w.brand} ஆர்டர் பற்றி.`,
+  },
+  write_it_here: {
+    en: () => "Please write the answer in our chat.",
+    hinglish: () => "Kripya iska jawab hamari chat mein likh dijiye.",
+    hi: () => "कृपया इसका जवाब हमारी चैट में लिख दीजिए।",
+    ta: () => "இதற்கான பதிலை நம் சாட்டில் எழுதுங்கள்.",
+  },
+  goodbye: {
+    en: () => "Thank you, and goodbye.",
+    hinglish: () => "Dhanyavaad, namaste.",
+    hi: () => "धन्यवाद, नमस्ते।",
+    ta: () => "நன்றி, வணக்கம்.",
+  },
+
   person_is_coming: {
     en: () => "Thank you. A person from our team will write to you here soon.",
     hinglish: () => "Dhanyavaad. Hamari team se koi jaldi hi aapko yahin likhega.",
