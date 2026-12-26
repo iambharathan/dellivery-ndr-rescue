@@ -11,6 +11,9 @@ import type { DayRef } from "./reading";
 
 export const LAST_DAY_AHEAD = 3;
 
+/** A date with its month, up to this many days ago, is a day that is over. */
+const JUST_OVER = 30;
+
 /** The IST hour at which each slot is over. Our own assumption: neither the brief nor the TMS says. */
 const SLOT_ENDS: Record<Slot, number> = { morning: 12, afternoon: 17, evening: 21 };
 
@@ -38,7 +41,8 @@ export function toDate(day: DayRef, now: Date): string {
       return addDays(today, (day.weekday - weekdayOf(today) + 7) % 7);
     case "date": {
       // The next date that fits: "2 Jan" in December is next year, "3rd" on the 28th is next month.
-      for (let ahead = 0; ahead <= 366; ahead++) {
+      // But "25 December" on the 26th is over, and not a year away.
+      for (let ahead = day.month === null ? 0 : -JUST_OVER; ahead <= 366; ahead++) {
         const date = addDays(today, ahead);
         const [, month, dayOfMonth] = date.split("-").map(Number);
         if (dayOfMonth === day.day && (day.month === null || month === day.month)) return date;

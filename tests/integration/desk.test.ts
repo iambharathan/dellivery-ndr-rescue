@@ -1,8 +1,11 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { addressSoFar } from "@/agent/decide";
 import { changeAsDesk, closeChat, giveUpStuck, handBack, releaseLeftChats, retryStuck, takeOver, writeAsDesk } from "@/chat/desk";
 import { QUICK_REPLIES } from "@/chat/quick-replies";
+import { factsOf } from "@/chat/facts";
 import { followUp } from "@/chat/follow-up";
+import { loadParcel } from "@/chat/store";
 import { noteTestRun, testRunSecondsLeft } from "@/chat/test-runs";
 import { tenants, tmsWrites, timelineEvents } from "@/db/schema";
 import { addDays, istDate } from "@/lib/ist";
@@ -237,6 +240,58 @@ describe("a change that the customer had agreed to before", () => {
     expect(last.text).toBe("Thank you, your new address is saved.");
     expect((await chat.row()).state.question).toBeNull();
     expect(chat.truth().timeline.filter((entry) => entry.event === "ADDRESS_UPDATED")).toHaveLength(1);
+  });
+
+  it("is reported without a word about the rest. That stays in the forms", async () => {
+    const world = await createChatWorld();
+    const meera = await world.person("meera");
+    const chat = await world.start(customer("en"), "web");
+    await chat.say("I have moved. Flat 5, MG Road, Bengaluru");
+    await chat.say("I have no cash");
+    world.tms.faults.next("POST", /payment-mode/, "hang_before", 99);
+    expect(await chat.say("yes", { withinMs: 700 })).toContain("not confirmed it yet");
+
+    expect(await takeOver(world.chatDeps, meera, chat.conversationId)).toEqual(OK);
+    world.tms.faults.clear();
+    await world.sweep();
+    expect((await chat.messages()).at(-1)!.text).toMatch(/^You can pay ₹399 online here: \S+$/);
+    expect(await chat.row()).toMatchObject({ handledBy: meera.id, state: { question: null, draft: { address: { line1: "Flat 5, MG Road" } } } });
+
+    expect(await handBack(world.chatDeps, meera, chat.conversationId)).toEqual(OK);
+    expect((await chat.messages()).at(-1)!.text).toContain("6-digit pincode");
+  });
+});
+
+describe("a customer who has moved to a place without deliveries", () => {
+  it("the person finds the new address in the form, without a pincode, and the agent goes on with the rest", async () => {
+    const world = await createChatWorld();
+    const meera = await world.person("meera");
+    const chat = await world.start(customer("en"), "web");
+    const { chatDeps: deps } = world;
+    const form = async () => {
+      const row = await chat.row();
+      const { shipment, event } = await loadParcel(world.db, row);
+      return addressSoFar(row.state, await factsOf(world.db, row, shipment, event));
+    };
+    await chat.say("I have moved. Flat 9, Rose Apartments, near the temple, Bengaluru 560001");
+    expect(await chat.say("yes, 560001 is right")).toContain("asked a person");
+    // Before, the agent had forgotten the new address by now, and booked the old one.
+    expect(await chat.say("Monday evening")).toContain("A person from our team will write to you");
+    expect(await chat.row()).toMatchObject({ status: "needs_human", state: { draft: { date: MONDAY, slot: "evening" } } });
+    expect(await chat.say("yes")).not.toContain("Done!");
+    expect(chat.bookings()).toBe(0);
+
+    await takeOver(deps, meera, chat.conversationId);
+    const { line1, landmark, city, pincode } = await form();
+    expect({ line1, landmark, city, pincode }).toEqual({ line1: "Flat 9, Rose Apartments", landmark: "the temple", city: "Bengaluru", pincode: "" });
+
+    // They find out together that the office is better. After that, the agent still knows about Monday evening.
+    expect(await changeAsDesk(deps, meera, chat.conversationId, { action: "address", line1: "12, Church Street", landmark, city, pincode: "560034" })).toMatchObject({ ok: true });
+    expect(await form()).toMatchObject({ line1: "12, Church Street", pincode: "560034" });
+    expect(await handBack(deps, meera, chat.conversationId)).toEqual(OK);
+    expect((await chat.messages()).at(-1)!.text).toContain("Mon 28 Dec in the evening");
+    expect(await chat.say("yes")).toContain("Done!");
+    expect(chat.truth()).toMatchObject({ next_attempt: { date: MONDAY, slot: "evening" }, address: { line1: "12, Church Street", pincode: "560034" } });
   });
 });
 

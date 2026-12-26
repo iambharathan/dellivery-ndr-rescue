@@ -1,5 +1,5 @@
 import type { WriteIntent } from "@/tms/types";
-import { addPiece, doorAndStreet, hasHouseNumber, isOnlyADoor, namesARoad } from "./address-line";
+import { addPiece, doorAndStreet, hasHouseNumber, isAnotherStreet, isOnlyADoor, namesARoad } from "./address-line";
 import { cityOfPincode, withoutCity } from "./cities";
 import { isOtherScript } from "./language";
 import type { Part, TextKey } from "./messages";
@@ -140,10 +140,20 @@ function sameQuestion({ state, facts, now }: { state: AgentState; facts: Facts; 
  */
 export function carryOn({ state, facts, now }: { state: AgentState; facts: Facts; now: Date }): Decision {
   const rule = "back from a person";
-  if (facts.booked || facts.isReturning) return { rule, state: idle(state), status: "resolved", reply: [], changes: [] };
+  if (isAllDone(state, facts)) return { rule, state: { ...idle(state), draft: {} }, status: "resolved", reply: [], changes: [] };
+  return { rule, ...goOn({ state: { ...state, addressAsks: 0 }, facts, now }) };
+}
+
+/** The next question, after everything that they have told us so far. */
+function goOn({ state, facts, now }: Chat, before: Part[] = []): Ruling {
   const nothingNew: Reading = { language: null, says: [], day: null, slot: null, address: null, unread: [] };
-  const turn: Turn = { state: { ...state, question: null, addressAsks: 0, again: undefined }, status: "open", reading: nothingNew, facts, now, pincode: "unknown" };
-  return { rule, ...nextStep(turn, turn.state) };
+  const turn: Turn = { state: idle(state), status: "open", reading: nothingNew, facts, now, pincode: "unknown" };
+  return nextStep(turn, turn.state, before);
+}
+
+/** The parcel is booked or on its way back, and they have not told us anything else. */
+function isAllDone({ draft }: AgentState, facts: Facts): boolean {
+  return facts.isReturning || (facts.booked !== null && Object.values(draft).every((wish) => wish === undefined));
 }
 
 /** Answers that are also good ones when a person gives them. "I did not understand that" is not. */
@@ -243,7 +253,7 @@ function notInCircles(turn: Turn, decision: Decision): Decision {
   // Our proposal has become their own wish. The same day, but a step forward.
   const isAStep = before.ask === "yes_no" && question.ask === "yes_no" && before.ours && !question.ours;
   const times = isAStep ? 0 : (again?.times ?? 0) + (isAskedAgain ? 1 : 0);
-  if (times > ASK_AGAIN_AT_MOST) return { rule: "going round in circles", ...handOver(turn) };
+  if (times > ASK_AGAIN_AT_MOST) return { rule: "going round in circles", ...handOver({ ...turn, state: decision.state }) };
   return { ...decision, state: { ...decision.state, again: { times, heardYes: Boolean(again?.heardYes) || has(turn, "yes") } } };
 }
 
@@ -258,7 +268,7 @@ function isTheSame(before: Question, now: Question): boolean {
 /** STOP is absolute: the chat is closed at once, even if the TMS needs longer to hear about it. */
 function stopMessages(turn: Turn) {
   if (!has(turn, "opt_out")) return null;
-  return { state: idle(turn.state), status: "opted_out" as const, reply: [], changes: [{ action: "opt_out" as const }] };
+  return { state: { ...idle(turn.state), draft: {} }, status: "opted_out" as const, reply: [], changes: [{ action: "opt_out" as const }] };
 }
 
 /**
@@ -269,7 +279,7 @@ function stayDiscreet(turn: Turn) {
   const { isWrongPerson = false } = turn.state;
   if (!isWrongPerson && !has(turn, "wrong_number")) return null;
   return {
-    state: { ...idle(turn.state), isWrongPerson: true },
+    state: { ...idle(turn.state), draft: {}, isWrongPerson: true },
     status: "needs_human" as const,
     reply: [{ say: isWrongPerson ? ("person_is_coming" as const) : ("sorry_wrong_number" as const) }],
     changes: [],
@@ -294,13 +304,15 @@ function agree(turn: Turn) {
   const question = state.question;
   if (question?.ask !== "yes_no" || !matchesOffer(turn, question) || !isClear(turn, question)) return null;
 
-  // The "yes" may come hours later, when the slot is over.
+  // The "yes" may come hours later, when the slot is over. Or the right address is still missing.
   const slot = question.offer.find((change) => change.action === "reattempt");
-  const problem = slot && slotProblem(slot, now);
-  if (problem) return nextStep(turn, { ...state, draft: { ...state.draft, date: slot.date, slot: slot.slot } });
+  if (slot && (slotProblem(slot, now) || isAddressOpen(turn, question))) {
+    return nextStep(turn, { ...state, draft: { ...state.draft, date: slot.date, slot: slot.slot } });
+  }
 
+  const address = question.showAddress ? { addressIssue: null, addressWrong: false } : {};
   return {
-    state: { ...state, stuck: 0, addressIssue: question.showAddress ? null : state.addressIssue },
+    state: { ...state, ...address, stuck: 0 },
     status: turn.status,
     reply: [],
     changes: question.offer.map(withReason(facts)),
@@ -346,6 +358,16 @@ function isClear(turn: Turn, question: YesNoQuestion): boolean {
   if (reading.unread.length === 0 && !asksUs) return true;
   const isSecondYes = has(turn, "yes") && state.again?.heardYes;
   return Boolean(isSecondYes) && (!offers(question, "rto") || has(turn, "return"));
+}
+
+/**
+ * They have given us a new address that is not saved yet, or somebody doubts the old one. "Yes, on Monday" does not
+ * settle that. Nobody should drive to a wrong address, so the customer must have seen the address in our question.
+ */
+function isAddressOpen(turn: Turn, question: YesNoQuestion): boolean {
+  const { draft, addressIssue } = turn.state;
+  if (question.showAddress || offers(question, "address")) return false;
+  return Boolean(draft.address || (addressIssue && !has(turn, "address_ok")));
 }
 
 function alreadyReceived(turn: Turn) {
@@ -394,7 +416,7 @@ function insistsOnPincode(turn: Turn) {
   if (question?.ask !== "pincode" || !refused) return null;
   const typed = reading.address?.pincode;
   const insists = typed ? typed === refused : has(turn, "yes", "address_ok");
-  return insists ? handOver(turn, [{ say: "not_served", pincode: refused }]) : null;
+  return insists ? handOver({ ...turn, state: collect(turn).state }, [{ say: "not_served", pincode: refused }]) : null;
 }
 
 /** New wishes: collect them, then read them back with the exact date. Nothing is sent to the TMS yet. */
@@ -555,28 +577,36 @@ interface AfterWrites {
   /** The parcel as it is now, after the changes. */
   facts: Facts;
   now: Date;
+  /** A person has this chat. The agent still reports, but it asks nothing: the next word is theirs. */
+  hasPerson?: boolean;
 }
 
 /** What to tell the customer, now that we know what really happened. */
 export function afterWrites(chat: AfterWrites, outcomes: WriteOutcome[]): Decision {
-  const { facts } = chat;
-  const result = (rule: string, status: ChatStatus, reply: Part[], question: Question | null = null, draft: AgentState["draft"] = {}) => ({
-    rule,
-    status,
-    reply: [...reply, ...(question ? [{ say: "question", question } as const] : [])],
-    state: { ...settled(chat.state, outcomes), draft, question, stuck: 0, again: undefined },
-    changes: [],
-  });
+  const { facts, now, hasPerson = false } = chat;
+  const state = settled(chat.state, outcomes);
+  const result = (rule: string, status: ChatStatus, reply: Part[], wanted: Question | null = null, draft = state.draft) => {
+    const question = hasPerson ? null : wanted;
+    return {
+      rule,
+      status: hasPerson && status === "open" ? chat.status : status,
+      reply: [...reply, ...(question ? [{ say: "question", question } as const] : [])],
+      state: { ...idle(state), draft, question },
+      changes: [],
+    };
+  };
 
   // We never write again, whatever the TMS says. The write itself is retried until it is there.
-  if (outcomes.some((o) => o.change.action === "opt_out")) return result("opted out", "opted_out", [{ say: "opted_out" }]);
+  if (outcomes.some((o) => o.change.action === "opt_out")) return result("opted out", "opted_out", [{ say: "opted_out" }], null, {});
 
   const reply = doneParts(outcomes);
   const failed = outcomes.find((o) => o.status !== "confirmed");
   if (!failed) {
-    if (facts.isReturning || facts.booked) return result("confirmed by the TMS", "resolved", reply);
-    // A new address alone brings no parcel. Agree on a day as well.
-    return result("confirmed by the TMS", "open", reply, suggestion(chat));
+    const rule = "confirmed by the TMS";
+    if (isAllDone(state, facts)) return result(rule, "resolved", reply, null, {});
+    if (hasPerson) return result(rule, "open", reply);
+    // A new address alone brings no parcel. Agree on a day as well, and on everything else that they have told us.
+    return { rule, ...goOn({ state, facts, now }, reply) };
   }
   if (failed.status === "waiting") {
     const waiting = outcomes.filter((o) => o.status === "waiting").map((o) => o.change);
@@ -584,15 +614,16 @@ export function afterWrites(chat: AfterWrites, outcomes: WriteOutcome[]): Decisi
   }
   if (failed.status === "rejected") {
     const { change, code } = failed;
-    if (code === "OPTED_OUT") return result("refused by the TMS: opted out", "opted_out", []);
+    if (code === "OPTED_OUT") return result("refused by the TMS: opted out", "opted_out", [], null, {});
     if (change.action === "reattempt" && (code === "SUNDAY" || code === "BAD_DATE")) {
       const why: Part = { say: code === "SUNDAY" ? "no_sunday" : "slot_over" };
-      return result("slot refused by the TMS", "open", [...reply, why], offer([{ action: "reattempt", ...nextBest(change, chat) }], true));
+      const next = offer([{ action: "reattempt", ...nextBest(change, chat) }], true);
+      return result("slot refused by the TMS", "open", [...reply, why], next, { ...state.draft, date: undefined, slot: undefined });
     }
     if (change.action === "address" && (code === "NOT_SERVICEABLE" || code === "BAD_PINCODE")) {
       const { line1, landmark, pincode } = change;
       const why: Part = { say: "not_served", pincode };
-      const next = result("pincode refused by the TMS", "open", [...reply, why], { ask: "pincode" }, { address: { line1, landmark } });
+      const next = result("pincode refused by the TMS", "open", [...reply, why], { ask: "pincode" }, { ...state.draft, address: { line1, landmark } });
       return { ...next, state: { ...next.state, refusedPincode: pincode } };
     }
   }
@@ -604,11 +635,12 @@ export function afterWrites(chat: AfterWrites, outcomes: WriteOutcome[]): Decisi
  * did not work, they hear nothing: the person who tried it sees why, and is there to deal with it.
  */
 export function afterDeskWrites({ state, status, facts }: AfterWrites, outcomes: WriteOutcome[]): Decision {
-  const result = (rule: string, next: ChatStatus, reply: Part[], draft = state.draft) => ({
+  const left = settled(state, outcomes);
+  const result = (rule: string, next: ChatStatus, reply: Part[], draft = left.draft) => ({
     rule,
     status: next,
     reply,
-    state: { ...settled(state, outcomes), draft, question: null, stuck: 0, again: undefined },
+    state: { ...idle(left), draft },
     changes: [],
   });
   // They have told the person, for example on the phone. "We will not write again" would be one more message.
@@ -616,17 +648,11 @@ export function afterDeskWrites({ state, status, facts }: AfterWrites, outcomes:
   const reply = doneParts(outcomes);
   if (reply.length === 0) return result("not confirmed by the TMS", status, []);
   // Whoever has this phone, it is not our customer.
-  return result("done by the ops team", facts.isReturning || facts.booked ? "resolved" : status, state.isWrongPerson ? [] : reply, {});
-}
-
-/** For a chat that a person has: the agent may still report, but it asks nothing. The next word is theirs. */
-export function withoutQuestion(decision: Decision, status: ChatStatus): Decision {
-  return {
-    ...decision,
-    state: { ...decision.state, question: null },
-    status: decision.status === "open" ? status : decision.status,
-    reply: decision.reply.filter((part) => part.say !== "question"),
-  };
+  const said = state.isWrongPerson ? [] : reply;
+  const rule = "done by the ops team";
+  // Who books it by hand, or sends it back, has seen everything else that the customer has told us.
+  const isDecided = outcomes.some((o) => o.status === "confirmed" && (o.change.action === "reattempt" || o.change.action === "rto"));
+  return isDecided || isAllDone(left, facts) ? result(rule, "resolved", said, {}) : result(rule, status, said);
 }
 
 function doneParts(outcomes: WriteOutcome[]): Part[] {
@@ -634,10 +660,15 @@ function doneParts(outcomes: WriteOutcome[]): Part[] {
   return changes.length > 0 ? [{ say: "done", changes }] : [];
 }
 
-/** A new address that the TMS has saved settles whatever was wrong with the old one. */
+/** What the TMS has confirmed is done. Everything else that they have told us stays. */
 function settled(state: AgentState, outcomes: WriteOutcome[]): AgentState {
-  const hasNewAddress = outcomes.some((o) => o.change.action === "address" && o.status === "confirmed");
-  return hasNewAddress ? { ...state, addressIssue: null, addressWrong: false, addressAsks: 0 } : state;
+  const isDone = (action: WriteIntent["action"]) => outcomes.some((o) => o.change.action === action && o.status === "confirmed");
+  const draft = { ...state.draft };
+  if (isDone("reattempt")) draft.date = draft.slot = undefined;
+  if (isDone("prepaid")) draft.prepaid = undefined;
+  if (!isDone("address")) return { ...state, draft };
+  // A new address settles whatever was wrong with the old one.
+  return { ...state, draft: { ...draft, address: undefined }, addressIssue: null, addressWrong: false, addressAsks: 0, refusedPincode: undefined };
 }
 
 /** The TMS has just refused this very slot. Take the next one. */
@@ -659,8 +690,9 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
 
   const given = reading.address;
   if (given) {
-    const address = { ...draft.address };
-    const { line1, landmark } = onePieceMore(state, given, facts);
+    const isElsewhere = isAnotherPlace(state, given);
+    const address = isElsewhere ? {} : { ...draft.address };
+    const { line1, landmark } = isElsewhere ? given : onePieceMore(state, given, facts);
     if (line1) address.line1 = line1;
     if (landmark) address.landmark = landmark;
     if (given.city) address.city = given.city;
@@ -690,8 +722,7 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
       addressIssue = !addressIssue || addressIssue === part ? part : "address";
     }
   } else if (has("address_ok") && !offers(state.question, "address")) {
-    addressIssue = null;
-    addressWrong = false;
+    [addressIssue, addressWrong, refusedPincode] = [null, false, undefined];
     draft.address = undefined;
   }
   // "Which landmark is nearby? Reply NO if there is none." Where nobody doubts the address, it does not matter.
@@ -722,6 +753,13 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
   return { state: { ...state, draft, addressIssue, addressWrong, refusedPincode, stuck: 0 }, parts };
 }
 
+/** Another street with another pincode. The landmark that we know is not near it, and the flat is not theirs. */
+function isAnotherPlace({ draft, refusedPincode }: AgentState, { line1, pincode }: AddressParts): boolean {
+  const known = draft.address;
+  const before = known?.pincode ?? refusedPincode;
+  return Boolean(known?.line1 && line1 && pincode && before && pincode !== before && isAnotherStreet(known.line1, line1));
+}
+
 /**
  * They give us the address piece by piece, or correct one piece of it. We know "Flat 302, Shanti Apartments" and ask for
  * a landmark, and they write "behind City Mall, MG Road". That is one more piece, and not a new home without a number.
@@ -733,11 +771,7 @@ function onePieceMore({ draft, question }: AgentState, given: AddressParts, { ad
   const isWithoutNumber = !hasHouseNumber(line1) && !isOnlyADoor(line1);
   const isSamePlace = !pincode || pincode === (known?.pincode ?? onFile.pincode);
   if (question?.ask === "landmark" && isSamePlace && isWithoutNumber) return { line1: null, landmark: [landmark, line1].filter(Boolean).join(", ") };
-  if (known?.line1) {
-    // Another pincode than before, with a street: this is another place.
-    const isAnotherPlace = pincode && known.pincode && pincode !== known.pincode && !isOnlyADoor(line1);
-    return isAnotherPlace ? given : { line1: addPiece(known.line1, line1), landmark };
-  }
+  if (known?.line1) return { line1: addPiece(known.line1, line1), landmark };
   // The street that is on the parcel, once more.
   const isOnFile = question?.ask === "pincode" && onFile.line1.toLowerCase().includes(line1.toLowerCase());
   return isOnFile ? { line1: null, landmark } : given;
@@ -748,13 +782,17 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Ruling {
   const { facts, now } = turn;
   const missing = missingPart(state, facts);
   if (missing) {
+    // They insist on a pincode that we cannot deliver to. That is for a person, and one knows about it already.
+    if (missing === "pincode" && state.refusedPincode && turn.status === "needs_human") {
+      return say({ ...turn, state }, [...before, { say: "person_is_coming" }], { question: null });
+    }
     if (state.addressAsks < maxAddressAsks(state)) {
       const why: Part[] = state.draft.address || state.addressAsks === 0 ? [] : [{ say: "need_address" }];
       const next = { ...state, addressAsks: state.addressAsks + 1 };
       return askAgainWith({ ...turn, state: next }, [...before, ...why], { ask: missing });
     }
     // The address we have is wrong, and we cannot get the right one. A courier would come for nothing.
-    if (state.draft.address || state.addressWrong) return handOver(turn);
+    if (state.draft.address || state.addressWrong) return handOver({ ...turn, state }, before);
   }
   if (state.draft.address && !mayChange(facts, "address")) return leaveItToTheTeam({ ...turn, state }, before);
   // Only the courier doubts the address, and the customer talks about the delivery instead. Show it
@@ -824,16 +862,22 @@ function missingPart(state: AgentState, facts: Facts): AddressPart | null {
   // "3rd Floor, Maple Heights" is good enough, but not if the courier has missed the house number.
   const hasNumber = line1 && (issue === "house" ? hasHouseNumber(line1) : staysThere || /\d/.test(line1));
   if (line1 && !hasNumber && !asked.includes("number")) return "number";
-  // The courier misses only the house number, and they write "Flat 5, MG Road": then it is still the same area.
-  const isSameArea = staysThere || ((issue === "house" || issue === "landmark") && !isAnotherCity(given, facts));
-  const needsPincode = issue === "address" || issue === "pincode" || (line1 && !isSameArea);
-  if (!given.pincode && needsPincode) return "pincode";
+  if (lacksPincode(state, facts)) return "pincode";
   const needsLandmark = issue === "landmark" || (line1 && !(staysThere && facts.address.landmark));
   if (given.landmark === undefined && needsLandmark) return "landmark";
   return null;
 }
 
 type NewAddress = NonNullable<AgentState["draft"]["address"]>;
+
+function lacksPincode(state: AgentState, facts: Facts): boolean {
+  const { draft, addressIssue: issue, refusedPincode } = state;
+  const { line1, pincode } = draft.address!;
+  if (pincode) return false;
+  // The courier misses only the house number, and they write "Flat 5, MG Road": then it is still the same area.
+  const isSameArea = keepsStreet(state, facts) || ((issue === "house" || issue === "landmark") && !isAnotherCity(draft.address!, facts));
+  return refusedPincode !== undefined || issue === "address" || issue === "pincode" || (line1 !== undefined && !isSameArea);
+}
 
 /** "Flat 302" alone is no address. Does the street on the parcel complete it? If that may be wrong too, we ask first. */
 function keepsStreet({ draft, addressIssue: issue }: AgentState, facts: Facts): boolean {
@@ -851,7 +895,7 @@ function isAnotherCity({ city, pincode }: NewAddress, { address: onFile }: Facts
   return theirs !== undefined && theirs !== (cityOfPincode(onFile.pincode) ?? onFile.city);
 }
 
-function completeAddress(state: AgentState, facts: Facts): WriteIntent {
+function completeAddress(state: AgentState, facts: Facts): Extract<WriteIntent, { action: "address" }> {
   const { address: onFile } = facts;
   const given = state.draft.address!;
   const isNewStreet = given.line1 !== undefined && !keepsStreet(state, facts);
@@ -865,6 +909,13 @@ function completeAddress(state: AgentState, facts: Facts): WriteIntent {
     city,
     pincode: given.pincode ?? onFile.pincode,
   };
+}
+
+/** The address as far as we know it, for the form of the ops team. Without a pincode when we still need the right one. */
+export function addressSoFar(state: AgentState, facts: Facts): Facts["address"] {
+  if (!state.draft.address) return facts.address;
+  const { line1, landmark, city, pincode } = completeAddress(state, facts);
+  return lacksPincode(state, facts) ? { line1, landmark, city: state.draft.address.city ?? city, pincode: "" } : { line1, landmark, city, pincode };
 }
 
 // --- Small helpers ----------------------------------------------------------------------------------
@@ -986,8 +1037,9 @@ function sameAddress(typed: AddressParts, offered: Extract<WriteIntent, { action
   return same(line1, offered.line1) && same(typed.landmark, offered.landmark) && same(typed.pincode, offered.pincode);
 }
 
+/** Nothing is asked. What they have told us stays: it fills the forms of the ops team, and the agent goes on with it later. */
 function idle(state: AgentState): AgentState {
-  return { ...state, draft: {}, question: null, stuck: 0, again: undefined };
+  return { ...state, question: null, stuck: 0, again: undefined };
 }
 
 function say(
@@ -1016,11 +1068,11 @@ function repeat(turn: Turn, before: Part[]): Omit<Decision, "rule"> {
   return askAgainWith(turn, before, suggestion(turn));
 }
 
-/** The brand wants a person to decide about this. What the customer has told us stays, so the person finds it in the forms. */
+/** The brand wants a person to decide about this. */
 function leaveItToTheTeam({ state, status }: Turn, before: Part[] = []): Decision {
   return {
     rule: "the brand leaves this to a person",
-    state: { ...state, question: null, stuck: 0, again: undefined },
+    state: idle(state),
     status: "needs_human",
     reply: [...before, { say: status === "needs_human" ? "person_is_coming" : "team_decides" }],
     changes: [],

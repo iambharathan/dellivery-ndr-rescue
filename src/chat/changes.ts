@@ -1,5 +1,5 @@
 import { and, asc, isNotNull, ne } from "drizzle-orm";
-import { afterDeskWrites, afterWrites, withoutQuestion, type Decision, type WriteOutcome } from "@/agent/decide";
+import { afterDeskWrites, afterWrites, type Decision, type WriteOutcome } from "@/agent/decide";
 import type { Language } from "@/agent/language";
 import { conversations, type Accepted, type Conversation, type TmsWrite } from "@/db/schema";
 import { log } from "@/lib/log";
@@ -96,8 +96,7 @@ export async function report(deps: ChatDeps, chat: Conversation, token: string, 
   const facts = await factsOf(deps.db, chat, shipment, event);
   const now = deps.now?.() ?? new Date();
   const decide = accepted.byDesk ? afterDeskWrites : afterWrites;
-  const next = decide({ state: chat.state, status: chat.status, facts, now }, outcomes);
-  const decision = chat.handledBy ? withoutQuestion(next, chat.status) : next;
+  const decision = decide({ state: chat.state, status: chat.status, facts, now, hasPerson: chat.handledBy !== null }, outcomes);
 
   const isWaiting = outcomes.some((outcome) => outcome.status === "waiting") && decision.status !== "opted_out";
   if (isWaiting && accepted.toldToWait) return { said: [], outcomes };

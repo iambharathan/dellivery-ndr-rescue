@@ -178,6 +178,14 @@ export function addPiece(known: string, piece: string): string {
   return line.join(", ");
 }
 
+/** "Flat 9, Church Street" after "Flat 5, MG Road". But not after "Flat 5" alone, and "Flat 6, MG Road" is the same street. */
+export function isAnotherStreet(known: string, line1: string): boolean {
+  const streets = (line: string) => partsOf(line).flatMap(splitDoor).filter((part) => !isOnlyADoor(part));
+  const [before, now] = [streets(known), streets(line1)];
+  const isShared = before.some((part) => isIn(part, line1)) || now.some((part) => isIn(part, known));
+  return before.length > 0 && now.length > 0 && !isShared;
+}
+
 /** The door that was missing, in front of the street on the parcel. */
 export function doorAndStreet(door: string, onFile: string): string {
   const doors = partsOf(onFile).flatMap(splitDoor).filter(isOnlyADoor);
