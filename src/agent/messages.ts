@@ -306,6 +306,18 @@ const TEXTS = {
     hi: (w) => `यह आपके ${w.brand} ऑर्डर के बारे में है: ${w.item}, ${w.amount}, पार्सल नंबर ${w.awb}।`,
     ta: (w) => `இது உங்கள் ${w.brand} ஆர்டர் பற்றியது: ${w.item}, ${w.amount}, பார்சல் எண் ${w.awb}.`,
   },
+  take_your_time: {
+    en: () => "Sure, take your time. Just write to me here when you know.",
+    hinglish: () => "Theek hai, aaram se. Jab pata chale, yahin likh dijiye.",
+    hi: () => "ठीक है, आराम से। जब पता चले, यहीं लिख दीजिए।",
+    ta: () => "சரி, அவசரம் இல்லை. முடிவு செய்ததும் இங்கேயே எழுதுங்கள்.",
+  },
+  to_be_sure: {
+    en: () => "I want to be sure that I got you right.",
+    hinglish: () => "Main pakka kar lena chahta hoon ki maine sahi samjha.",
+    hi: () => "मैं पक्का कर लेना चाहता हूँ कि मैंने सही समझा।",
+    ta: () => "நான் சரியாகப் புரிந்துகொண்டேனா என்று உறுதி செய்ய விரும்புகிறேன்.",
+  },
   only_this_parcel: {
     en: () => "I can only help with this delivery.",
     hinglish: () => "Yahan sirf is delivery mein madad mil sakti hai.",
@@ -323,6 +335,24 @@ const TEXTS = {
     hinglish: (w) => `Maine hamari team ko bata diya hai. Koi aapko yahin likhega. Aap ${w.contact} par bhi likh sakte hain.`,
     hi: (w) => `हमारी टीम को बता दिया गया है। कोई आपको यहीं लिखेगा। आप ${w.contact} पर भी लिख सकते हैं।`,
     ta: (w) => `எங்கள் குழுவிடம் சொல்லிவிட்டேன். ஒருவர் உங்களுக்கு இங்கேயே எழுதுவார். ${w.contact} என்ற முகவரிக்கும் நீங்கள் எழுதலாம்.`,
+  },
+  only_these_languages: {
+    en: () => "Sorry, I can only read English, Hindi and Tamil.",
+    hinglish: () => "Maaf kijiye, main sirf English, Hindi aur Tamil padh sakta hoon.",
+    hi: () => "माफ़ कीजिए, मैं सिर्फ़ अंग्रेज़ी, हिंदी और तमिल पढ़ सकता हूँ।",
+    ta: () => "மன்னிக்கவும், என்னால் ஆங்கிலம், ஹிந்தி, தமிழ் மட்டுமே படிக்க முடியும்.",
+  },
+  sorry_wrong_number: {
+    en: () => "Sorry for the trouble. I will tell our team that this is the wrong number, and I will not send anything more about this order.",
+    hinglish: () => "Takleef ke liye maaf kijiye. Main team ko bata deta hoon ki yeh number galat hai, aur is order ke baare mein aur kuch nahi bhejunga.",
+    hi: () => "तकलीफ़ के लिए माफ़ कीजिए। मैं टीम को बता देता हूँ कि यह नंबर गलत है, और इस ऑर्डर के बारे में और कुछ नहीं भेजूँगा।",
+    ta: () => "சிரமத்திற்கு மன்னிக்கவும். இது தவறான எண் என்று எங்கள் குழுவிடம் சொல்கிறேன். இந்த ஆர்டர் பற்றி இனி எதுவும் அனுப்ப மாட்டேன்.",
+  },
+  reminder: {
+    en: (w) => `Hi ${w.name}, just a short reminder about your ${w.brand} parcel. This is the only one we will send.`,
+    hinglish: (w) => `Namaste ${w.name}, aapke ${w.brand} parcel ke baare mein ek chhota sa reminder. Iske baad hum dobara yaad nahi dilayenge.`,
+    hi: (w) => `नमस्ते ${w.name}, आपके ${w.brand} पार्सल के बारे में एक छोटा सा रिमाइंडर। इसके बाद हम दोबारा याद नहीं दिलाएँगे।`,
+    ta: (w) => `வணக்கம் ${w.name}, உங்கள் ${w.brand} பார்சல் பற்றி ஒரு சிறிய நினைவூட்டல். இதற்குப் பிறகு மீண்டும் நினைவூட்ட மாட்டோம்.`,
   },
   person_is_coming: {
     en: () => "Thank you. A person from our team will write to you here soon.",

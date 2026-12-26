@@ -1,3 +1,6 @@
+import type { Language } from "@/agent/language";
+import type { AddressPart } from "@/agent/state";
+
 /**
  * Messages we wrote ourselves, BEFORE writing the rules that read them.
  *
@@ -12,10 +15,10 @@ export interface OurMessage {
   text: string;
   expect: string;
   /** The question we had asked, when the answer only makes sense together with it. */
-  asked?: "landmark" | "house" | "pincode";
+  asked?: AddressPart;
 }
 
-type ByLanguage = Record<"en" | "hinglish" | "hi" | "ta", OurMessage[]>;
+export type ByLanguage<Message = OurMessage> = Record<Language, Message[]>;
 
 /** Written before the rules. First run: 140 of 155 read correctly. The rules were then improved with them. */
 export const FIRST_SET: ByLanguage = {

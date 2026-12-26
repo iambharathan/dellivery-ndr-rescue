@@ -50,11 +50,15 @@ export const agentState = z.object({
   addressIssue: z.enum(ADDRESS_PARTS).nullable(),
   /** The customer said so themselves. Otherwise only the courier did. */
   addressWrong: z.boolean(),
+  /** The last pincode that we had to refuse. A customer who insists on it needs a person. */
+  refusedPincode: z.string().optional(),
   /** How often we have asked for the address. */
   addressAsks: z.number().int(),
   question: question.nullable(),
   /** Messages in a row that we did not understand. */
   stuck: z.number().int(),
+  /** Somebody else has this phone. We say nothing more about the parcel. */
+  isWrongPerson: z.boolean().optional(),
 });
 export type AgentState = z.infer<typeof agentState>;
 

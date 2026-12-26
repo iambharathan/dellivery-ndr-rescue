@@ -70,8 +70,11 @@ export function otherSlotThan(failedAt: Date): Slot {
 export function nearestSlot(wanted: DeliverySlot, now: Date): DeliverySlot {
   const today = istDate(now);
   if (slotProblem(wanted, now) === "over") {
-    const laterToday = SLOTS.map((slot) => ({ date: today, slot })).find((s) => slotProblem(s, now) === null);
-    return wanted.date === today && laterToday ? laterToday : suggestSlot(now, wanted.slot);
+    const openToday = SLOTS.map((slot) => ({ date: today, slot })).filter((s) => slotProblem(s, now) === null);
+    // Wanted for today: take what is left of today. An offer from an earlier day: the same time of day,
+    // today if that slot has not begun yet. (The first open one is running already.)
+    const best = wanted.date === today ? openToday[0] : openToday.slice(1).find((s) => s.slot === wanted.slot);
+    return best ?? suggestSlot(now, wanted.slot);
   }
   const days = deliveryDays(now);
   return { date: days.find((date) => date >= wanted.date) ?? days.at(-1)!, slot: wanted.slot };

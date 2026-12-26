@@ -7,6 +7,7 @@ export const SAYS = [
   "yes",
   "no",
   "change", // wants something else than we offered, but does not say what
+  "not_yet", // has to ask somebody first, or will tell us later
   "deliver", // wants the parcel
   "return", // does not want it, or never ordered it
   "pay_online",
@@ -17,6 +18,7 @@ export const SAYS = [
   "address_wrong",
   "received", // says the parcel has already arrived
   "human", // wants to talk to a person
+  "wrong_number", // we are writing to somebody else than the customer
   "question", // about this order
   "off_topic",
   "abuse",

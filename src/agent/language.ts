@@ -19,7 +19,7 @@ const HINGLISH = words(`
   yeh ye woh wo bhai bhaiya accha acha achha batao baje baad koi sab kuch rupaye paisa paise jeeta raha rahe
   rahi rahunga rahungi milega mila milegi mat bilkul zaroor jarur chalega pata somvar somwar mangalvar mangalwar
   budhvar budhwar guruvar guruwar shukravar shukrawar shanivar shaniwar ravivar raviwar itvar itwaar
-  dhanyavaad dhanyawad shukriya kisi agle hafte tarikh bekaar bekar bakwas pagal
+  dhanyavaad dhanyawad shukriya kisi agle hafte tarikh bekaar bekar bakwas pagal tumhari tumhare sirf wala wali wale
 `);
 const ENGLISH = words(`
   i im ive my it its was this that want dont come deliver delivered can could you your will would have had not
@@ -31,7 +31,10 @@ const ENGLISH = words(`
 const TANGLISH = words(`
   naalai nalai naalaikku nalaikku naalaiku nalaiku kaalai kaalaila kaalaiyil maalai maalaila maalaiyil madhiyam
   mathiyam venum venam vendum vendam illa illai aama aamam seri enaku enakku vaanga vanga anuppunga pannunga
-  panunga pannu irukku iruku eppo inaiku innaikku innaiku enna yaaru evlo evvalavu
+  panunga pannu irukku iruku eppo inaiku innaikku innaiku enna yaaru evlo evvalavu romba nandri vanakkam
+  kidaikuma kidaikkuma kidaikum mudiyuma mudiyum mudiyadhu mudiyaadhu mudiyala irukken iruken iruppen irupaan
+  irupanga varuven varuvanga varanum varala vandhuduchu vandhuruchu pannanum sollunga solren engaluku ungaluku
+  podunga kodunga neram nerathula veetla veetula oorla adhukku idhu andha indha
 `);
 
 /**
@@ -49,6 +52,11 @@ export function detectLanguage(text: string): Language | null {
   if (said.some((word) => HINGLISH.has(word))) return "hinglish";
   if (said.some((word) => ENGLISH.has(word))) return "en";
   return null;
+}
+
+/** Telugu, Bengali, Urdu and so on: letters that none of our four languages uses. */
+export function isOtherScript(text: string): boolean {
+  return /(?![\p{Script=Latin}\p{Script=Devanagari}\p{Script=Tamil}])\p{L}/u.test(text);
 }
 
 const ON_FILE: Record<string, Language> = {

@@ -1,5 +1,9 @@
 import type { Say } from "./reading";
 
+/** Every first word with every second one: `pairs("return, cancel", "mat*, nahi*")` has four phrases. */
+const pairs = (first: string, second: string): string =>
+  first.split(",").flatMap((one) => second.split(",").map((two) => `${one.trim()} ${two.trim()}`)).join(", ");
+
 /**
  * What customers say, in four languages.
  *
@@ -7,13 +11,15 @@ import type { Say } from "./reading";
  * So the order is part of the meaning: "stop wasting my time" (abuse) must be read before "stop"
  * (opt-out), and "paise wapas" (refund) before "wapas" (return).
  *
- * A star matches any ending: "cancel*" also reads "cancelled".
+ * A star matches any ending: "cancel*" also reads "cancelled". A ^ means only as the first word: "^k", see `anyOf`.
  */
 export const MEANINGS: [Say | "ignore", string][] = [
   [
     "ignore", // Greetings, and explanations that ask for nothing.
-    `dont stop, do not stop, good morning, good afternoon, good evening, good night, no problem, no problems, no issue, no issues,
-     missed the call, missed your call, missed call, was travelling, was traveling, was sleeping, was not at home,
+    `dont stop, do not stop, delivery boy*, delivery guy*, delivery man, delivery person, delivery agent*, delivery partner*, courier boy*,
+     courier guy*, good morning, good afternoon, good evening, good night, no problem, no problems, no issue, no issues,
+     i said, i told you, i already said, i already told you, as i said, like i said, maine kaha, maine bola, मैंने कहा, मैंने बोला, நான் சொன்னேன், naan sonnen,
+     missed the call, missed your call, missed call, will be ready, be ready, will keep it ready, keep it ready, was travelling, was traveling, was sleeping, was not at home,
      wasnt at home, was out, phone was off, phone was switched off, phone was dead, didnt hear,
      by mistake, mistakenly, accidentally, galti se*, ghalti se*,
      phone band tha, phone band thaa, phone off tha, phone silent*, phone nahi uthaya, call nahi utha*, ghar pe nahi tha*,
@@ -21,43 +27,102 @@ export const MEANINGS: [Say | "ignore", string][] = [
      गलती से*, फोन बंद था, फोन नहीं उठाया, घर पर नहीं था, घर पर नहीं थी, घर पे नहीं था, बाहर था, बाहर थी, कोई बात नहीं, नमस्ते, नमस्कार, माफ कीजिए,
      माफ कीजिएगा, माफ करना, माफी,
      தவறுதலாக*, தெரியாமல்*, போன் எடுக்கவில்லை, போன் எடுக்கல, ஃபோன் எடுக்கவில்லை, போன் ஆஃப்*, வீட்டில் இல்லை, வீட்டுல இல்ல, பரவாயில்லை,
-     வணக்கம், காலை வணக்கம், மாலை வணக்கம், மன்னிக்கவும், மன்னிச்சிடுங்க`,
+     வணக்கம், காலை வணக்கம், மாலை வணக்கம், மன்னிக்கவும், மன்னிச்சிடுங்க,
+     gm, gn, helo, hlo, hii, namaskaram, vanakkam*, salaam, salam, assalamualaikum, assalamu alaikum, sat sri akal, ram ram, radhe radhe,
+     jai shri krishna, jai shree krishna, jai shri ram, jai shree ram, happy christmas, merry christmas, happy new year, shubh prabhat,
+     राम राम, राधे राधे, सत श्री अकाल, जय श्री कृष्णा, जय श्री राम, शुभ प्रभात, सलाम, हेलो, हाय, हैप्पी क्रिसमस, மெர்ரி கிறிஸ்துமஸ், ஹாய்,
+     i am fine, im fine, i am good, im good, all good here, main theek hu*, mai theek hu*, main thik hu*, mai thik hu*, sab theek hai aap*, मैं ठीक हू*, मै ठीक हू*,
+     நான் நல்லா இருக்கேன்*, நல்லா இருக்கேன்*, nalla iruken*, nalla irukken*,
+     yes tell me*, yes please tell*, yes speaking, yes this is*, tell me, haan bol*, haan batao*, haan bataiye*, haan kahiye*, haan kaho*, ha bol*, ha batao*, han bol*,
+     han batao*, ji bol*, ji batao*, ji bataiye*, ji kahiye*, ji kaho*, boliye, bolo, bataiye, kahiye, suniye*, suno,
+     हां बोल*, हां बता*, हां कहिए*, हां कहो*, जी बोल*, जी बता*, जी कहिए*, जी कहो*, बोलिए, बोलो, बताइए, कहिए, सुनिए*, सुनो,
+     ஆமா சொல்லுங்க*, ஆமாம் சொல்லுங்க*, சொல்லுங்க, சொல்லுங்கள், aama sollunga*, sollunga*, solunga*`,
+  ],
+  [
+    "address_ok", // "Nothing to change". Before "வேண்டாம்" (don't want) and "change the address" are read.
+    `no change needed, no changes needed, no change required, no changes required, no changes, no need to change*, nothing to change, dont change the address*,
+     dont change address*, dont change my address*, dont change anything*, dont change it, do not change the address*, do not change anything*, do not change it,
+     koi change nahi*, koi change nhi*, kuch change nahi*, kuch bhi change nahi*, change nahi karna*, address change mat*, address change nahi karna*, change mat kar*,
+     address mat badal*, mat badlo, mat badalna, mat badaliye, kuch mat badal*, badalna nahi*, badalne ki zaroorat nahi*, badalne ki jarurat nahi*,
+     पता मत बदल*, एड्रेस मत बदल*, मत बदल*, कुछ मत बदल*, कोई बदलाव नहीं*, बदलना नहीं*, बदलने की जरूरत नहीं*,
+     எதுவும் மாத்த வேண்டாம்*, எதுவும் மாத்த வேணாம்*, மாத்த வேண்டாம்*, மாத்த வேணாம்*, மாற்ற வேண்டாம்*, மாற்ற வேணாம்*, மாத்த தேவையில்ல*, மாத்த வேண்டியது இல்ல*,
+     மாத்தாதீ*, மாற்றாதீ*, maatha vendam*, maatha venam*, matha vendam*, matha venam*, maathatheenga*, mathatheenga*`,
   ],
   [
     "opt_out",
     `stop messag*, stop call*, stop send*, stop text*, stop contact*, stop spam*, stop whatsapp*, stop all messages, stop these messages,
      stop the messages, unsubscribe, opt out, optout, opt me out, remove my number, delete my number, remove me*, take me off*,
      leave me alone,
-     dont message*, do not message*, dont text*, do not text*, dont contact*, do not contact*, dont send me messages,
-     dont send messages, dont send any messages, no more messages, never message*,
+     dont message*, do not message*, dont msg*, do not msg*, dont text*, do not text*, dont contact*, do not contact*, dont whatsapp*, do not whatsapp*, dont ping*,
+     do not ping*, dont spam*, stop ping*, stop msg*, dont send me messages, dont send me msgs, dont send msgs, dont send any msgs, dont send me any msgs,
+     dont send me any messages, dont send messages, dont send any messages, no more messages, never message*, never msg*, never text*,
      stop bhejna band*, bhejna band karo, bhejna band kar*, message mat*, messages mat*, msg mat*, msgs mat*, message band*,
      messages band*, msg band*, band karo ye sab messages, band karo message*, band karo msg*, message nahi chahiye,
-     msg nahi chahiye, message nahi bhej*, msg nahi bhej*, message karna band*, msg karna band*, number hata*, number delete*, number nikal*,
-     मैसेज मत*, मेसेज मत*, संदेश मत*, मैसेज बंद*, मेसेज बंद*, संदेश बंद*, मैसेज नहीं चाहिए, मैसेज नहीं भेज*, मैसेज भेजना बंद*, मैसेज करना बंद*, नंबर हटा*, नम्बर हटा*,
+     msg nahi chahiye, message nahi bhej*, msg nahi bhej*, message karna band*, msg karna band*,
+     मैसेज मत*, मेसेज मत*, संदेश मत*, मैसेज बंद*, मेसेज बंद*, संदेश बंद*, मैसेज नहीं चाहिए, मैसेज नहीं भेज*, मैसेज भेजना बंद*, मैसेज करना बंद*,
      மெசேஜ் அனுப்பாதீ*, மெசேஜ் அனுப்பாதே*, மெசேஜ் அனுப்ப வேண்டாம், மெசேஜ் பண்ணாதீ*, மெசேஜ் பண்ண வேண்டாம், மெசேஜ் வேண்டாம்,
-     மெசேஜ் நிறுத்து*, மெசேஜை நிறுத்து*, மெசேஜ்களை நிறுத்து*, செய்தி அனுப்பாதீ*, செய்தி அனுப்ப வேண்டாம், நம்பரை நீக்கு*, எண்ணை நீக்கு*, நம்பரை எடு*`,
+     மெசேஜ் நிறுத்து*, மெசேஜை நிறுத்து*, மெசேஜ்களை நிறுத்து*, செய்தி அனுப்பாதீ*, செய்தி அனுப்ப வேண்டாம்,`,
+  ],
+  [
+    "not_yet", // "I will ask my mother and tell you tomorrow": here "tomorrow" is not the day of the delivery.
+    `will let you know*, let you know later*, let you know tomorrow*, let you know*, will let u know*, let u know*, will tell you*, tell you later*, tell you tomorrow*,
+     will tell u*, tell u later*, will confirm later*, confirm later*, will confirm tomorrow*, will confirm by*, confirm you later*, will check and*, let me check*,
+     and tell you*, and tell u*, then tell you*, and inform you*, and update you*, let me ask*, let me see*, let me think*, will think*, have to ask*, need to ask*, will ask and*, ask and tell*, not decided*, havent decided*, have not decided*,
+     not sure yet*, dont know yet*, do not know yet*, not fixed yet*, not confirmed yet*, get back to you*, will get back*, will reply later*, reply later*,
+     will message later*, need some time, give me some time, need time to think*,
+     baad mein bata*, baad me bata*, bad me bata*, kal bata*, aaj bata*, shaam ko bata*, shaam tak bata*, sham ko bata*, sham tak bata*, thodi der mein bata*,
+     thodi der me bata*, puch ke bata*, pooch ke bata*, puchke bata*, poochke bata*, puch kar bata*, pooch kar bata*, puchkar bata*, poochkar bata*, dekh ke bata*, dekh kar bata*,
+     dekhke bata*, soch ke bata*, soch kar bata*, sochke bata*, sochkar bata*, confirm karke bata*, bata dunga*, bata dungi*, bata doonga*, bata doongi*, bata deta*,
+     bata deti*, batata hu*, batata hoo*, batati hu*, batati hoo*, btata hu*, btati hu*, bataunga*, bataungi*, bataoonga*, bataoongi*, btaunga*, btaungi*, abhi pakka nahi*,
+     abhi confirm nahi*, abhi pata nahi*, abhi nahi pata*, abhi tay nahi*, puchna padega*, poochna padega*, sochna padega*, dekhte hai*, dekhta hu*, dekhta hoo*, dekhti hu*, dekhti hoo*,
+     बाद में बताऊं*, बाद में बताता*, बाद में बताती*, बाद में बता दू*, कल बताऊं*, कल बताता*, कल बताती*, कल बता दू*, शाम को बताऊं*, शाम को बताता*, शाम को बताती*, शाम तक बता*,
+     थोड़ी देर में बता*, पूछ के बता*, पूछ कर बता*, पूछकर बता*, पूछके बता*, देख के बता*, देख कर बता*, देखकर बता*, देखके बता*, सोच के बता*, सोच कर बता*, सोचकर बता*, सोचके बता*,
+     बता दूंगा*, बता दूंगी*, बता देता*, बता देती*, बताता हू*, बताता हु*, बताती हू*, बताती हु*, बताऊंगा*, बताऊंगी*, अभी पक्का नहीं*, अभी पता नहीं*, अभी तय नहीं*,
+     पूछना पड़ेगा*, पूछना होगा*, सोचना पड़ेगा*, देखते हैं*, देखता हू*, देखती हू*,
+     அப்புறம் சொல்ற*, அப்புறம் சொல்லுற*, அப்புறமா சொல்ற*, அப்பறம் சொல்ற*, பிறகு சொல்ற*, பின்னாடி சொல்ற*, நாளைக்கு சொல்ற*, சாயங்காலம் சொல்ற*, கேட்டு சொல்ற*, கேட்டுட்டு சொல்ற*,
+     பார்த்து சொல்ற*, பாத்து சொல்ற*, பார்த்துட்டு சொல்ற*, பாத்துட்டு சொல்ற*, யோசிச்சு சொல்ற*, யோசிச்சிட்டு சொல்ற*, யோசித்து சொல்*, சொல்றேன்*, சொல்கிறேன்*, சொல்லுறேன்*, சொல்லறேன்*, சொல்றோம்*,
+     யோசிக்கணும்*, கேக்கணும்*, கேட்கணும்*, இன்னும் முடிவு பண்ண*, இன்னும் முடிவு செய்ய*, இன்னும் தெரியல*, இன்னும் தெரியவில்லை*,
+     apram solr*, aprm solr*, appuram solr*, appurama solr*, kettu solr*, ketu solr*, kettutu solr*, pathu solr*, paathu solr*, yosichu solr*, naalaikku solr*, nalaiku solr*,
+     nalaikku solr*, solren*, sollren*, solluren*, solrom*, innum mudivu*, innum theriyala*`,
+  ],
+  [
+    "wrong_number", // Not "wrong number of items", and not "the house number is wrong".
+    `wrong number, this is a wrong number, you have the wrong number, you have a wrong number, wrong no,
+     galat number hai, galat number*, galt number*, wrong number hai*, गलत नंबर*, गलत नम्बर*, रॉन्ग नंबर*, रांग नंबर*,
+     ராங் நம்பர்*, ராங்க் நம்பர்*, ராங் நம்பரு*, தப்பான நம்பர்*, தவறான எண்*, thappana number*, wrong number nga*, wrong number pa*`,
   ],
   [
     "abuse", // The brand "Bewakoof" is one of our customers, so that word is not on this list.
     `stop wasting my time, stop wasting*, wasting my time, waste of time, go to hell, get lost, shut up, useless*, idiot*,
-     stupid*, pathetic*, worst*, rubbish*, nonsense*, garbage*, disgusting*, shameless*, liar*, bloody, fuck*, shit*,
-     bastard*, asshole*, damn*,
+     stupid*, pathetic*, worst*, rubbish*, nonsense*, garbage*, disgusting*, shameless*, liar, liars, bloody, fuck*, shit, shitt, shits, shitty, bullshit*,
+     bastard*, asshole*, damn, damnn, damned, dammit, torture*, waste company*, waste fellow*, टॉर्चर*, டார்ச்சர்*,
      dimaag mat kha*, dimag mat kha*, dimaag kharab mat*, dimag kharab mat*, dimaag kharab*,
-     dimag kharab*, chup*, pagal ho kya, pagal*, baar baar message kyun,
+     dimag kharab*, chup raho*, chup karo*, chup ho ja*, chup baith*, chup reh*, pagal ho kya, pagal, pagall, pagalo, pagalon, pagalpan, baar baar message kyun,
      baar baar message*, bar bar message*, baar baar msg*, bar bar msg*, pareshan mat*, bakwas*, bakwaas*, bekaar*, bekar*,
-     faltu*, ghatiya*, nikamm*, gadhe*, kutte*, kamine*, kameene*, harami*, saale, chutiy*, madarchod*, bhenchod*, behenchod*,
-     परेशान मत*, तंग मत*, दिमाग मत*, दिमाग खराब मत*, दिमाग खराब*, चुप*, बेकार*, बकवास*, पागल*, घटिया*, बेवकूफ*, निकम्म*, फालतू*, गधे*, कुत्ते*, कमीन*, हरामी*, साले,
-     தொல்லை*, எரிச்சல் பண்ணா*, எரிச்சல்*, வாயை மூடு*, பயனற்ற*, முட்டாள்*, மோசம்*, மோசமா*, மோசமான*, கேவலம்*, கேவலமா*, பைத்திய*, அறிவில்ல*, வேஸ்ட்*`,
+     faltu*, ghatiya*, nikamm*, kutte ke*, kutte ki*, gadhe ho*, gadhe ke*, kamine, kaminey, kamino, kameene, kameeney, kameeno, harami*, saale, chutiy*, madarchod*, bhenchod*, behenchod*,
+     परेशान मत*, तंग मत*, दिमाग मत*, दिमाग खराब मत*, दिमाग खराब*, चुप रहो*, चुप करो*, चुप हो जा*, चुप बैठ*, बेकार*, बकवास*, पागल*, घटिया*, बेवकूफ*, निकम्म*, फालतू*, गधे हो*, गधे के*, कुत्ते के*, कुत्ते की*, कमीन*, हरामी*, साले,
+     ${pairs("தொல்லை, தொல்ல, உயிரை, உயிர", "செய்யாதீ*, பண்ணாதீ*, கொடுக்காதீ*, குடுக்காதீ*, வாங்காதீ*")}, தொல்லை*, எரிச்சல் பண்ணா*, எரிச்சல்*, வாயை மூடு*, பயனற்ற*, முட்டாள்*, மோசம்*, மோசமா*, மோசமான*, கேவலம்*, கேவலமா*, பைத்திய*, அறிவில்ல*, வேஸ்ட்*`,
   ],
   [
-    "deliver", // "Do not cancel" and "I did not refuse it" must be read before "cancel" and "refuse".
-    `dont cancel*, do not cancel*, dont want to cancel*, do not want to cancel*, not cancel*, cancel the return*, cancel return*,
-     dont return*, do not return*, dont want to return*, do not want to return*,
-     did not refuse*, didnt refuse*, never refused*, not refused*, did not reject*, didnt reject*, did not cancel*, didnt cancel*,
-     cancel mat*, cancel nahi*, return mat*, return nahi*, wapas mat*, wapas nahi*, mana nahi*, refuse nahi*,
-     कैंसिल मत*, कैंसिल नहीं*, रद्द मत*, रद्द नहीं*, वापस मत*, वापस नहीं*, मना नहीं*,
-     கேன்சல் பண்ணாதீ*, கேன்சல் செய்யாதீ*, கேன்சல் வேண்டாம்*, கேன்சல் பண்ண வேண்டாம்*, கேன்சல் செய்ய வேண்டாம்*, ரத்து செய்யாதீ*,
-     ரத்து பண்ணாதீ*, ரத்து வேண்டாம்*, ரத்து செய்ய வேண்டாம்*, திருப்பி அனுப்ப வேண்டாம்*, திரும்ப அனுப்ப வேண்டாம்*, மறுக்கவில்லை*`,
+    "deliver", // "Do not cancel" and "don't send it back" must be read before "cancel" and "send it back".
+    `${pairs(
+      `dont, do not, never, dont want to, do not want to, no need to, never asked to, never asked you to, didnt ask to, did not ask to, didnt ask you to, did not ask you to,
+       never said, never said to, didnt say, didnt say to, did not say, did not say to`,
+      "cancel*, return*, send it back*, send this back*, send back*, send the parcel back*, send my parcel back*, send my order back*, take it back*, take this back*, take back*",
+    )},
+     ${pairs("never asked for, didnt ask for, did not ask for, stop, hold, cancel", "return*, the return*, a return*, this return*")}, no return please*, no return needed*, no return required*, no returns,
+     not cancel*, not return*, did not refuse*, didnt refuse*, never refused*, not refused*, did not reject*, didnt reject*, did not cancel*, didnt cancel*,
+     ${pairs(
+       "cancel, return, wapas, wapis, vapas, vapis, कैंसिल, कैंसल, रद्द, वापस, रिटर्न",
+       "mat*, nahi*, nahin*, nhi*, na kar*, na bhej*, na le*, मत*, नहीं*, नही*, ना कर*, ना भेज*, ना ले*, न कर*, न भेज*, न ले*",
+     )},
+     ${pairs("return, return ko, return pe, रिटर्न, रिटर्न को, रिटर्न पर, वापसी", "cancel*, rok*, band kar*, कैंसिल*, रोक*, बंद कर*")},
+     ${pairs("mat, na, मत, ना, न", "lauta*, लौटा*")}, ${pairs("lautana, lautao, लौटाना, लौटाओ", "mat*, nahi*, nhi*, मत*, नहीं*, नही*")}, mana nahi*, mana nhi*, refuse nahi*, refuse nhi*, मना नहीं*, मना नही*,
+     ${pairs(
+       "கேன்சல், ரத்து, ரிட்டர்ன், ரிட்டன், திருப்பி, திரும்ப, cancel, return, thiruppi, thirupi, thirumba",
+       `வேண்டாம்*, வேணாம்*, பண்ணாதீ*, செய்யாதீ*, அனுப்பாதீ*, எடுக்காதீ*, பண்ண வேண்டாம்*, பண்ண வேணாம்*, செய்ய வேண்டாம்*, அனுப்ப வேண்டாம்*, அனுப்ப வேணாம்*, எடுக்க வேண்டாம்*, எடுக்க வேணாம்*,
+        vendam*, vendaam*, venam*, venaam*, pannath*, pannadh*, panath*, panadh*, anuppath*, anuppadh*, anupath*, anupadh*, panna vendam*, panna venam*, anuppa vendam*, anuppa venam*, anupa vendam*, anupa venam*`,
+     )}, மறுக்கவில்லை*`,
   ],
   [
     "discount",
@@ -73,7 +138,7 @@ export const MEANINGS: [Say | "ignore", string][] = [
   ],
   [
     "off_topic",
-    `cricket*, score*, match*, ipl, world cup, movie*, film*, song*, weather*, rain*, joke*, news, gold rate*, gold price*, petrol price*, share market*, recommend*, suggest*,
+    `cricket*, score*, match*, ipl, world cup, movie*, film*, song*, weather*, rain, rains, raining, rainy, joke*, news, gold rate*, gold price*, petrol price*, share market*, recommend*, suggest*,
      good phone, best phone, election*, who won, poem*, recipe*, homework, accha phone*, acha phone*, kaun jeeta*, kaun jita*,
      mausam*, barish*, baarish*, gaana*, chutkula*,
      मैच*, स्कोर*, क्रिकेट*, मौसम*, बारिश*, फिल्म*, गाना*, चुटकुला*, कौन जीता*,
@@ -86,7 +151,9 @@ export const MEANINGS: [Say | "ignore", string][] = [
      dont want to pay in cash, dont have money, did not have money, didnt have money, dont have the money, no money,
      cash nahi*, cash nhi*, cash nahin*, paise nahi hai*, paise nahi tha*, paise nahi the*, paise nhi*, paisa nahi*, nakad nahi*,
      नकद नहीं*, कैश नहीं*, पैसे नहीं*, पैसा नहीं*,
-     பணம் இல்லை, பணம் இல்ல, காசு இல்லை, காசு இல்ல, கேஷ் இல்லை, கேஷ் இல்ல, ரொக்கம் இல்லை`,
+     பணம் இல்லை, பணம் இல்ல, காசு இல்லை, காசு இல்ல, கேஷ் இல்லை, கேஷ் இல்ல, ரொக்கம் இல்லை,
+     no change with*, dont have change*, do not have change*, have no change*, change nahi hai*, change nhi hai*, chutta nahi*, chutte nahi*, chhutta nahi*,
+     chhutte nahi*, khulla nahi*, khulle nahi*, चेंज नहीं*, छुट्टा नहीं*, छुट्टे नहीं*, खुल्ले नहीं*, சில்லறை இல்ல*, சில்லற இல்ல*, chillara illa*`,
   ],
   [
     "pay_cash",
@@ -116,7 +183,7 @@ export const MEANINGS: [Say | "ignore", string][] = [
     `never ordered*, didnt order*, did not order*, havent ordered*, have not ordered*, havent placed*, have not placed*,
      never placed*, didnt make*, did not make*, not ordered*, didnt place*, did not place*,
      not my order, not mine, wrong person, dont want*, do not want*, dont need*, do not need*, not want*, no longer want*,
-     no longer need*, not needed*, not required, not interested*, changed my mind, already bought*,
+     no longer need*, not needed*, not required, not interested*, already bought*, rto,
      stop the delivery, stop delivery, stop the order, stop my order, stop this order, dont deliver*, do not deliver*,
      cancel*, return*, send it back, send this back, send back, take it back, take this back, take back, reject*, refuse*,
      mera order nahi*, mera nahi hai*, mera parcel nahi*, order hi nahi ki*, order nahi ki*, order nhi ki*, order hi nhi ki*, order nahin ki*, nahi mangwa*, nahi manga*, nhi manga*,
@@ -124,10 +191,10 @@ export const MEANINGS: [Say | "ignore", string][] = [
      nahi lungi*, nahi loonga*, mat bhejo*, mat bhejna*, mat lana*, zaroorat nahi*, jarurat nahi*, jaroorat nahi*,
      wapas le jao, wapis le jao, vapas le jao, wapas*, wapis*, vapas*, vapis*, lauta*,
      ऑर्डर मेरा नहीं*, मेरा ऑर्डर नहीं*, मेरा नहीं है*, ऑर्डर नहीं किया*, ऑर्डर ही नहीं*, ऑर्डर नहीं*, नहीं मंगा*, नहीं मंगवा*, नहीं चाहिए*, नहीं लेना*, नहीं लूंगा*, नहीं लूंगी*, जरूरत नहीं*,
-     मत भेजो*, मत भेजिए*, मत लाओ*, वापस ले जाइए, वापस ले जाओ, वापस*, रद्द*, कैंसिल*, कैंसल*, लौटा*,
+     मत भेजो*, मत भेजिए*, मत लाओ*, वापस ले जाइए, वापस ले जाओ, वापस*, रद्द*, कैंसिल*, कैंसल*, लौटा*, रिटर्न*,
      என் ஆர்டர் இல்லை*, என்னுடைய ஆர்டர் இல்லை*, என்னோட ஆர்டர் இல்ல*, என்னுடையது இல்லை*,
      ஆர்டர் செய்யவில்லை*, ஆர்டர் செய்யல*, ஆர்டர் பண்ணவில்லை*, ஆர்டர் பண்ணல*, ஆர்டர் போடல*, தேவையில்லை*, தேவை இல்லை, வேண்டாம்*,
-     வேணாம்*, ரத்து*, கேன்சல்*, திருப்பி அனுப்பு*, திரும்ப அனுப்பு*, திருப்பி எடு*, திரும்ப எடு*, venam*, venaam*, vendam*, vendaam*, venda`,
+     வேணாம்*, ரத்து*, கேன்சல்*, திருப்பி அனுப்பு*, திரும்ப அனுப்பு*, திருப்பி எடு*, திரும்ப எடு*, ரிட்டர்ன்*, ரிட்டன்*, thiruppi anuppu*, thirupi anupu*, venam*, venaam*, vendam*, vendaam*, venda`,
   ],
   [
     "question", // "Not received" must be read before "received".
@@ -145,35 +212,40 @@ export const MEANINGS: [Say | "ignore", string][] = [
     "human", // "Call me before you come" is a delivery wish, not a call for help: see the next list.
     `someone call*, somebody call*, give me a call, call me back, call back, talk to*, speak to*, speak with*, real person,
      human*, customer care, customer support, customer service, support number, contact number, phone number, helpline*,
-     manager*, supervisor*, need help, help me, help, complaint*,
+     manager*, supervisor*, need help, help me, help, complaint*, complain, complaining,
+     rude, rudely, misbehav*, bad behavio*, extra money, extra charge*, asked for money, asked for extra*, asking for money, asking for extra*,
+     badtameez*, batameez*, badtamiz*, extra paise*, extra paisa*, paise extra*, paise maang*, paise mang*,
      mujhe call*, call karo*, call kijiye*, call karwa*, call karao*, phone karo*, phone pe baat*, phone par baat*, kisi se baat*,
      baat karao*, baat karwa*, baat karni*, baat karna*, madad*, shikayat*,
      मुझे कॉल*, कॉल करो*, कॉल कीजिए*, कॉल करवा*, फोन करो*, फोन कीजिए*, किसी से बात*, बात करा*, बात करनी*, बात करना*, मदद*, शिकायत*,
-     कस्टमर केयर*, मैनेजर*,
+     कस्टमर केयर*, मैनेजर*, बदतमीज*, एक्स्ट्रा पैसे*, पैसे मांग*,
      யாராவது கால்*, யாராவது போன்*, யாராவது*, கால் பண்ணு*, போன் பண்ணு*, ஃபோன் பண்ணு*, அழையுங்கள்*, பேச வேண்டும்*, பேசணும்*,
-     உதவி*, புகார்*, கஸ்டமர் கேர்*, மேனேஜர்*`,
+     உதவி*, புகார்*, கஸ்டமர் கேர்*, மேனேஜர்*, மரியாதை இல்ல*, மரியாதையா இல்ல*, எக்ஸ்ட்ரா காசு*, எக்ஸ்ட்ரா பணம்*`,
   ],
   [
     "address_ok",
-    `not wrong, nothing wrong, galat nahi*, गलत नहीं*, தவறு இல்ல*, தப்பு இல்ல*, same address, address is the same, address is same,
-     address is correct, address is right, address is fine, address correct, same pincode, pincode is the same, pincode is correct,
-     address same*, address sahi*, address theek*, address thik*, address wahi*, wahi address, pata sahi*, pata wahi*, pincode same*,
-     pincode sahi*, पता सही*, पता ठीक*, पता वही*, वही पता, एड्रेस सही*, एड्रेस ठीक*, पिनकोड सही*, पिनकोड वही*,
-     முகவரி சரி, முகவரி சரிதான்*, முகவரி சரியா*, அதே முகவரி*, முகவரி அதே*, அட்ரஸ் சரி, அட்ரஸ் சரிதான்*, அட்ரஸ் சரியா*, அதே அட்ரஸ்*, அதே பின்கோடு*`,
+    `not wrong, nothing wrong, galat nahi*, गलत नहीं*, தவறு இல்ல*, தப்பு இல்ல*, same address, same pincode, wahi address, वही पता, वही एड्रेस,
+     அதே முகவரி*, அதே அட்ரஸ்*, அதே பின்கோடு*, no change`,
   ],
   [
     "address_wrong",
     `address is wrong, address was wrong, address wrong, wrong address, address is incorrect, incorrect address, address is not correct,
      address is incomplete, address has changed, address changed, change the address, change my address, change address,
-     update my address, update the address, update address, new address, different address, house no is missing,
+     update my address, update the address, update address, new address, different address, another address, other address,
+     office address, change location, change the location, different location, have shifted, has shifted, i shifted, we shifted,
+     have moved, dont live there*, do not live there*, no longer live*, dont stay there*, house no is missing,
      house number is missing, house no missing, house number missing, house no was missing, house number was missing,
      flat number is missing, flat no is missing, pincode is wrong, pincode was wrong, pin code is wrong, wrong pincode,
      pincode is incorrect, landmark is missing, landmark is wrong,
-     address galat*, galat address*, address change*, address badal*, naya address*, address adhura*, ghar ka number missing*,
+     address galat*, galat address*, address change*, address badal*, naya address*, address adhura*, dusre address*, dusra address*,
+     doosre address*, doosra address*, dusre pate*, dusra pata*, office ke address*, office wale address*, shift ho gay*, ghar badal*,
+     wahan nahi reht*, waha nahi reht*, yahan nahi reht*, yaha nahi reht*, ghar ka number missing*,
      ghar ka number galat*, house number missing*, pincode galat*, pin code galat*, pin galat*, pata galat*, galat pata*,
      पता गलत*, गलत पता*, पता बदल*, नया पता*, पता अधूरा*, एड्रेस गलत*, एड्रेस बदल*, पिनकोड गलत*, पिन कोड गलत*, घर का नंबर गलत*,
+     दूसरे पते*, दूसरा पता*, दूसरे एड्रेस*, दूसरा एड्रेस*, ऑफिस के पते*, ऑफिस के एड्रेस*, ऑफिस वाले पते*, शिफ्ट हो*, घर बदल*, वहां नहीं रहत*, यहां नहीं रहत*,
      முகவரி தவறு*, முகவரி தப்பு*, முகவரி சரியில்லை*, தவறான முகவரி*, முகவரி மாற்ற*, முகவரியை மாற்ற*, புதிய முகவரி*, அட்ரஸ் தப்பு*,
-     அட்ரஸ் தவறு*, அட்ரஸ் மாற்ற*, பின்கோடு தவறு*, பின்கோடு தப்பு*`,
+     அட்ரஸ் தவறு*, அட்ரஸ் மாற்ற*, பின்கோடு தவறு*, பின்கோடு தப்பு*, வேற அட்ரஸ்*, வேறு அட்ரஸ்*, வேற முகவரி*, வேறு முகவரி*, ஆபீஸ் அட்ரஸ்*,
+     ஆபிஸ் அட்ரஸ்*, வீடு மாறி*, வீடு மாத்தி*, வீட்டை மாத்தி*, ஷிப்ட் ஆ*, ஷிஃப்ட் ஆ*`,
   ],
 ];
 
@@ -199,9 +271,10 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
     `who is this, who are you, who is it, whos this, who r u, which company, what company, what is this, whats this, what is it,
      what did i order, what i ordered, what is my*, whats my*, whats in*, what is in*, what order, which order, which parcel, what parcel, which item, what item, which product,
      what product, order details, where is*, wheres*, where are*, when will*, when is*, tracking*, track*, status*, how much*,
-     how many*, amount*, price*, cost*, is this real, is this genuine, scam*, fraud*, fake*, genuine*, why*,
-     aap kaun*, tum kaun*, kaun bol*, kaun hai*, kaun ho*, kaun*, konsa*, kaunsa*, kya order*, kis cheez*, kya hai ye*, mera order kya*, order kya hai*, kitna*,
-     kitne*, kitni*, kahan*, kaha*, kidhar*, kab aa*, kab mil*, kab tak*, kab*, kyun*, kyu*,
+     how many*, amount*, price, prices, cost, costs, costing, is this real, is this genuine, scam*, fraud*, fake*, spam*, genuine*, why*,
+     फ्रॉड*, स्कैम*, फर्जी*, ஃப்ராட*, ஃப்ராடு*, பிராடு*, மோசடி*,
+     aap kaun*, tum kaun*, kaun bol*, kaun hai*, kaun ho*, kaun, kon, konsa*, konsi*, kaunsa*, kaunsi*, kaunse*, kya order*, kis cheez*, kya hai ye*, mera order kya*, order kya hai*, kitna*,
+     kitne*, kitni*, kahan, kahaan, kaha, kidhar*, kab aa*, kab mil*, kab tak*, kab, kyun, kyu, kyon, kyo,
      कौन*, कौनसा*, क्या ऑर्डर*, यह क्या है*, ये क्या है*, मेरा ऑर्डर क्या*, ऑर्डर क्या है*, कितना*, कितने*, कितनी*, कहां*, कब*, क्यों*,
      யார்*, எந்த ஆர்டர்*, என்ன ஆர்டர்*, என்ன பார்சல்*, இது என்ன*, ஆர்டர் என்ன*, எவ்வளவு*, எங்கே*, எங்க, எப்போது*, எப்போ*, ஏன்*, yaaru*, evlo*`,
   ],
@@ -211,34 +284,37 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
   ],
   [
     "change", // Something else than we offered, without saying what. "Yes, but ..." is not a plain yes.
-    `but, change*, another*, other day, other time, other slot, some other*, different*, instead of*, modify*, except*, unless*,
-     lekin*, magar, badal*, badlo*, dusra*, dusre*, doosra*, doosre*, koi aur*, kisi aur*, alag*,
-     लेकिन, मगर, बदल*, दूसर*, कोई और*, किसी और*, अलग*, ஆனால், ஆனா, மாற்ற*, மாத்த*, மாத்து*, வேற*, வேறு*`,
+    `changed my mind, change my mind, but, change*, another*, other day, other time, other slot, some other*, different*, instead of*, modify*, except*, unless*,
+     lekin*, magar, badal, badaln*, badald*, badalw*, badali*, badalo, badlo*, dusra*, dusre*, doosra*, doosre*, koi aur*, kisi aur*, alag, alagg,
+     लेकिन, मगर, बदल, बदलो, बदलना, बदलनी, बदलने, बदलवा*, बदलिए, बदलाव, बदलकर, बदलके, दूसर*, कोई और*, किसी और*, अलग, ஆனால், ஆனா, மாற்ற*,
+     மாத்த, மாத்தணும்*, மாத்தனும்*, மாத்தலாம்*, மாத்தி*, மாத்து, மாத்துங்க*, வேற*, வேறு*`,
   ],
   [
     "no",
     `dont know*, do not know*, not sure*, no idea*, no landmark*, nahi pata*, pata nahi*, nahi maloom*, koi landmark nahi*,
      landmark nahi*, पता नहीं*, नहीं पता*, मालूम नहीं*, कोई लैंडमार्क नहीं*, लैंडमार्क नहीं*, தெரியாது*, தெரியல*, லேண்ட்மார்க் இல்ல*,
+     ${pairs("wont be, will not be, nobody will be, no one will be, noone will be, nobody is, no one is, nobody", "home*, at home*, there*, available*, around*, in")},
      not correct*, not right*, not ok*, not fine*, not good*, not possible*, doesnt work*, does not work*, wont work*, incorrect*,
-     wrong*, cant*, cannot*, no, n, nope, nah, not, dont, never,
-     sahi nahi*, theek nahi*, thik nahi*, nahi ho*, galat*, nahi*, nahin*, nhi*, nai, naa, na, mat,
+     wrong*, cant, cannot*, no, ^n, nope, nah, not, dont, never,
+     sahi nahi*, theek nahi*, thik nahi*, nahi ho*, galat*, nahi, nahii, nahin, nahinn, nahee, naheen, nhi*, nai, naa, na, mat,
      सही नहीं*, ठीक नहीं*, नहीं*, नही*, ना, मत, गलत*,
-     சரியில்லை*, சரி இல்லை*, சரியல்ல*, முடியாது*, இல்லை*, இல்ல, தவறு*, தப்பு*, illai*, illa, 👎, ❌`,
+     சரியில்ல*, சரி இல்ல*, சரியா இல்ல*, சரியாக இல்ல*, சரியல்ல*, sariyilla*, sari illa*, sariya illa*, முடியாது*, இல்லை*, இல்ல, தவறு*, தப்பு*, illai*, illa, 👎, ❌`,
   ],
   [
     "yes",
-    `yes*, yeah*, yep*, yup*, yea, y, sure*, confirm*, correct*, absolutely, definitely, exactly, agreed, agree, go ahead,
+    `yes, yess, yessir, yeah*, yep, yepp, yup, yupp, yea, ^y, sure, suree, surely, confirm*, correct*, absolutely, definitely, agreed, agree, go ahead,
      please do, do it, that is right, thats right,
-     haan*, haa, ha, han, haanji*, hanji*, ji haan*, ji han*, bilkul*, zaroor*, jarur*, pakka*,
-     हां*, हा, हांजी*, जी हां*, बिल्कुल*, बिलकुल*, जरूर*, पक्का*, कन्फर्म*, यस*,
-     ஆம்*, ஆமாம்*, ஆமா*, உறுதி*, நிச்சயம்*, நிச்சயமா*, கண்டிப்பா*, யெஸ்*, aama*, ama, amam, amaam, 👍, ✅`,
+     haan, haann, haa, ha, han, haanji*, haanjee*, hanji*, ji haan, ji haa, ji ha, ji han, bilkul*, zaroor, zarur, jaroor, jarur, pakka, pakkaa, pakki,
+     हां, हा, हांजी*, जी हां, बिल्कुल*, बिलकुल*, जरूर, पक्का, पक्की, कन्फर्म*, यस,
+     ஆம், ஆமாம்*, ஆமா*, உறுதி*, நிச்சயம்*, நிச்சயமா*, கண்டிப்பா*, யெஸ்*, aama*, ama, amam, amaam, 👍, ✅`,
   ],
   [
     "fine", // A softer yes. Next to a day or a slot it only means "that one suits me".
-    `ok*, okay*, k, kk, right*, fine*, great*, good*, perfect*, done*, works*, sounds good,
-     theek*, thik*, teek*, sahi*, accha*, acha*, achha*, chalega*, chalo*, kar do, kardo, kar dijiye*, kar dena*, karo, ji,
-     ठीक*, सही*, अच्छा*, चलेगा*, कर दो, कर दीजिए*, कर दीजिये*, कर देना*, करो, जी*, ओके*,
-     சரி*, ஓகே*, ஓகெ*, நல்லது*, அப்படியே செய்*, செய்யுங்கள்*, செய்யுங்க*, பண்ணுங்க*, பண்ணுங்கள்*, seri*, sari, 👌`,
+    `ok, okk, okok, oki, okie, okies, okey*, okay*, okji, okda, okpa, okbhai, ^k, kk, right*, fine*, great, greatt, good, goodd, gud, perfect*, done*, works, sounds good, exactly,
+     theek*, thik*, teek*, sahi, sahii, accha, acchaa, acha, achaa, achha, achhaa, acchha, achcha, achchha, chalega*, chalo*, kar do, kardo, kar dijiye*, kar dena*, karo, ji,
+     ठीक*, सही, अच्छा, अच्छी, चलेगा*, कर दो, कर दीजिए*, कर दीजिये*, कर देना*, करो, जी, ओके*,
+     சரி, சரிங்க*, சரிப்பா*, சரிம்மா*, சரிமா, சரிடா, சரிதான்*, சரியா, சரியாக, சரியா இருக்*, சரியே, ஓகே*, ஓகெ*, நல்லது*, அப்படியே செய்*, செய்யுங்கள்*, செய்யுங்க*, பண்ணுங்க*, பண்ணுங்கள்*,
+     seri, serii, seringa*, seripa*, serida, seriya, seridhan*, sari, 👌`,
   ],
   [
     "thanks",
@@ -252,7 +328,7 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      pls, plz, plss, kindly, sir, madam, maam, bro, brother, bhai, bhaiya, bhaiyya, didi, dear, hi, hello, hey, sorry, just, only, also,
      again, back, now, right now, here, there, will, would, can, could, should, shall, may, do, does, did, have, has, had, get, got, let,
      make, give, take, be at home, home, at home, available, actually, really, very, too, instead, anymore, any more, some, any, one, all,
-     else, still, already, time, day, date, slot, address, pincode, landmark, free, order*, parcel*, package*, delivery*, item*, product*, courier*, works for me, for me,
+     else, still, already, time, timing, waqt, vaqt, day, date, slot, boss, address, pincode, landmark, free, order*, parcel*, package*, delivery*, item*, product*, courier*, works for me, for me,
      asap, soon, quickly, immediately, urgent*, u, ur, rather, about, what, whats, how, who, when, where,
      hai, hain, hoon, hu, hun, ho, tha, thi, the, thhe, ka, ki, ke, ko, se, pe, par, mein, me, mai, main, maine, mene, mera, meri, mere, mujhe,
      mujhko, hum, hume, humara, hamara, aap, aapka, aapko, tum, tumhara, ye, yeh, yah, wo, woh, vo, bhi, hi, to, toh, aur, ya, ab, abhi, jaldi,
@@ -260,8 +336,8 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      ghar, sakta, sakti, sakte, du, dun, dunga, sab, log, hua, gaya, wala, wali, koi, ek, thoda,
      है, हैं, हूं, हू, हो, था, थी, थे, का, की, के, को, से, पे, पर, में, मै, मैं, मैंने, मेरा, मेरी, मेरे, मुझे, हम, हमें, हमारा, आप, आपका, आपको, तुम, यह, ये, वह, वो, भी, ही,
      तो, और, या, अब, अभी, जल्दी, फिर, पहले, क्या, कृपया, कर, करना, करूं, दे, दो, देना, दीजिए, होगा, रहा, रहे, रही, रहूंगा, रहूंगी, घर, सकता, सकती, सकते, सर,
-     भाई, भैया, सब, एक, ऑर्डर*, पार्सल*, डिलीवरी*, लोग, सॉरी, प्लीज, हैलो,
-     நான், என், எனக்கு, எங்கள், எங்க, நீங்கள், நீங்க, உங்கள், இது, இந்த, அது, அந்த, தயவுசெய்து, தயவு செய்து, இனி, இப்போது, இப்போ, உடனே,
+     भाई, भैया, सब, एक, उस, उसी, वक्त, टाइम, समय, स्लॉट, ऑर्डर*, पार्सल*, डिलीवरी*, लोग, सॉरी, प्लीज, हैलो,
+     நேரம், டைம், ஸ்லாட், நான், என், எனக்கு, எங்கள், எங்க, நீங்கள், நீங்க, உங்கள், இது, இந்த, அது, அந்த, தயவுசெய்து, தயவு செய்து, இனி, இப்போது, இப்போ, உடனே,
      வீட்டில், வீட்டுல, இருப்பேன், இருக்கிறேன், மட்டும், தான், ஒரு, மற்றும், அப்படியே, கொஞ்சம், மீண்டும், திரும்ப, இதை, அதை, செய்துவிட்டேன், பண்ணிட்டேன், ஆர்டர*, பார்சல*, டெலிவரி*,
      சார், மேடம், அண்ணா, ப்ளீஸ், ஹலோ, da, anna, enaku, enakku, pannunga, panunga, pannu`,
   ],
@@ -274,11 +350,148 @@ export const MAY_STAND_NEXT_TO_STOP = `please, pls, plz, kindly, just, now, righ
   yaar, thanks, thank you, all, everything, kar do, kardo, karo, kar dijiye, kijiye, प्लीज, कृपया, जी, தயவுசெய்து, ப்ளீஸ்`;
 
 /**
- * Brings text to one plain form, so that "Don't", "फ़ोन" and "haaaan" match the lists however they
+ * "Stop messaging me" in other words: a word for messages or for our list, and a word for "enough", with
+ * nothing but small words between them. "Take this number off your WhatsApp list", "अब कोई मैसेज ना आए".
+ *
+ * STOP must work without the AI, so the rules have to know the roundabout ways to say it as well.
+ */
+const A_MESSAGE = `message*, mesage*, messge*, msg*, mssg*, sms*, text, texts, whatsapp*, whatsap*, watsapp*, wtsapp*, whtsapp*, notification*, update, updates, alert, alerts,
+  मैसेज*, मेसेज*, मेसज*, संदेश*, व्हाट्स*, वॉट्स*, वाट्स*, एसएमएस*, अपडेट*, अलर्ट*, நோட்டிபிகேஷன்*,
+  மெசேஜ*, மெஸேஜ*, மேசேஜ*, மெசெஜ*, மெசஜ*, வாட்ஸ*, வாட்சப்*, எஸ்எம்எஸ்*, செய்தி*, குறுஞ்செய்தி*, அப்டேட்*`;
+
+export const NO_MORE_MESSAGES: { first: string; between: string; last: string }[] = [
+  {
+    // English puts "stop" first ...
+    first: "stop, no more, dont send, do not send, dont want, do not want, dont wanna, dont need any, dont need more, dont need these, dont need your",
+    between: `${A_MESSAGE}, any, more, of, these, those, this, that, your, ur, the, all, to, get, getting, receive, receiving, sending, me, us,
+      such, further, future, daily, random, annoying, useless, automated, spam, again, from, you, on, with, and`,
+    last: A_MESSAGE,
+  },
+  {
+    first: "remove*, delete*, take, get, drop, erase*",
+    between: `${A_MESSAGE}, me, my, this, the, us, our, number, no, contact, name, phone, mobile, from, off, out, of, your, ur, contacts,
+      mailing, messaging, texting, calling, broadcast, please, pls`,
+    last: "list, lists, database, records, group",
+  },
+  {
+    // "Let this be the last message". Not "your last message said ...".
+    first: `make this the last, make this your last, make it the last, let this be the last, let this be your last, this should be the last, this should be your last, this must be the last,
+      aakhri, aakhiri, akhri, akhiri, last, आखिरी, आखरी, अंतिम, लास्ट, கடைசி, kadaisi, kadasi`,
+    between: `${A_MESSAGE}, ye, yeh, hi, ho, ये, यह, ही, இது, இதுவே, idhuve, ithuve, ah, aa`,
+    last: `hona chahiye, hone do, samjho, samjhu, samjhun, samajhna, maan lo, maan lu, maan lun, होना चाहिए, होने दो, समझो, समझू, समझूं, समझिए, मान लो, मान लू, मान लूं,
+      இருக்கட்டு*, irukattu*, irukkattu*, irukatum*`,
+  },
+  {
+    first: "make this the last, make this your last, make it the last, let this be the last, let this be your last, this should be the last, this should be your last, this must be the last",
+    between: "one, single, please, pls",
+    last: A_MESSAGE,
+  },
+  {
+    // ... Hindi and Tamil put it last. "Band hai" (is off) and "abhi" (right now) are missing on purpose.
+    first: A_MESSAGE,
+    between: `${A_MESSAGE}, bhi, b, hi, ab, aage, se, ye, yeh, sab, ko, ka, ki, ke, karna, karne, bhejna, bhejne, aana, aane, kabhi, dobara, number, taraf, aapki, aapke, tumhari, tumhare, kuch,
+      dubara, phir, fir, wagera, vagera, please, plz, pls, mujhe, mere, mera, pe, par, koi, aur, turant,
+      भी, ही, अब, आगे, से, ये, यह, सब, को, का, की, के, करना, भेजना, भेजने, आना, आने, कभी, दोबारा, दुबारा, फिर, वगैरह, प्लीज, कृपया, मुझे, मेरे, मेरा, मेरी, पर, पे, में, कोई, और, तुरंत,
+      नंबर, नम्बर, तरफ, आपकी, आपके, तुम्हारी, तुम्हारे, कुछ, laam, lam, edhum, edhuvum, inga, kooda, poda, thirumba, use, iruka, irukka,
+      இனி, இனிமே, இனிமேல், ஒரு, எந்த, கூட, எதுவும், எதுவுமே, எனக்கு, உங்க, உங்கள், இந்த, தயவுசெய்து, தயவு, செய்து, ப்ளீஸ், மறுபடி, மறுபடியும், திரும்ப, திரும்பவும், எல்லாம்,
+      எல்லாத்தையும், அனுப்ப*, அனுப்புற*, அனுப்புவதை, பண்றத*, பண்ணுவதை, வர்றத*, வருவதை, அப், மேல, மேலே, அப்புறம், inime, inimey, inimel, ini, oru, entha, ethuvum, enaku, enakku`,
+    last: `band karo, band kro, band kar do, band kardo, band krdo, band kar dijiye, band kijiye, band karein, band kariye, bandh karo, bandh kar do,
+      bas karo, roko, rok do, na aaye, na aye, na aaen, nahi aana chahiye, nahi aane chahiye, mat bhej*, mat karo, mat karna, mat kro, mat kijiye*, mat kariye*, mat karein, na bhej*,
+      na karo, na karein, na kare, nahi chahiye, nahin chahiye, nhi chahiye, nahi chaiye, nhi chaiye, nai chahiye, nai chaiye, nahi chahie, nhi chahie, ni chahiye, ni chaiye,
+      off kar do, off kardo, off krdo, off karo, off kro, off kar dijiye, off kijiye, ऑफ कर दो, ऑफ करो, ऑफ कर दीजिए, नही चाहिए, नई चाहिए, नी चाहिए,
+      बंद करो, बंद कर दो, बंद कर दीजिए, बंद कीजिए, बंद करें, बंद करिए, रोको, रोक दो, रोक दीजिए, ना आए, न आए, ना आये, न आये, ना आएं, न आएं, नहीं आना चाहिए, नहीं आने चाहिए,
+      मत भेज*, मत करो, मत करना, मत कीजिए*, मत करिए*, मत करें, ना भेज*, न भेज*, ना करो, न करो, ना करें, न करें, नहीं चाहिए,
+      நிறுத்து*, நிறுத்த*, வரக்கூடாது*, வர கூடாது, வர வேண்டாம், வர வேணாம், வரவேண்டாம், வேண்டாம், வேணாம், அனுப்பாதீ*, அனுப்பாதே*, அனுப்பக்கூடாது, அனுப்ப கூடாது,
+      அனுப்ப வேண்டாம், அனுப்ப வேணாம், பண்ணாதீ*, பண்ணாதே*, பண்ண வேண்டாம், பண்ண வேணாம், பண்ண கூடாது, பண்ணக்கூடாது, போடாதீ*, போடாதே*, போட வேண்டாம், செய்யாதீ*,
+      வேண்டா, வேணா, வேண்டாங்க, வேணாங்க, தேவை இல்ல*, தேவையில்ல*, தேவயில்ல*, தேவல்ல*, வராம பாத்து*, வராம பார்த்து*, வராமல் பார்த்து*, வராத மாதிரி, ஆஃப் பண்ண*, ஆப் பண்ண*,
+      vendam, venam, venaam, venda, vendaam, vendamnga, venanga, venamnga, theva illa*, thevai illa*, thevaiyilla*, thevailla*, varama paathu*, varama pathu*, varaama paathu*,
+      varaama pathu*, varadha maari, varaadha maari, varadha mari, varatha mari, off pannu*, koodadhu, koodathu, anuppa vendam, anuppa venam, anuppath*, anuppadh*, anupath*, panna vendam, panna venam, pannath*, pannadh*,
+      vara koodathu, vara kudathu, varakoodathu, varakudathu, niruthu*`,
+  },
+  {
+    // "Bas karo ye message", "बंद करो यार ये रोज के मैसेज". Without "roko": "rok do, WhatsApp karunga" is "hold it, I will write".
+    first: `bas karo, bas kro, bas kijiye, bas kariye, band karo, band kro, band kar do, band kardo, band krdo, band kar dijiye, band kijiye, band karein, band kariye,
+      bandh karo, bandh kar do, बस करो, बस कीजिए, बस करिए, बंद करो, बंद कर दो, बंद कर दीजिए, बंद कीजिए, बंद करें, बंद करिए, நிறுத்து, நிறுத்துங்க*, நிறுத்துப்பா, போதும்*, niruthu, niruthunga*, podhum*, pothum*`,
+    between: `ye, yeh, ab, yaar, yar, bhai, plz, please, pls, sab, saare, sare, itne, roz, roj, ka, ke, ki, daily, faltu, bekar, apne, apna, tumhare, aapke, mujhe, mere, ko, har, baar, din, time,
+      ये, यह, अब, यार, भाई, प्लीज, सब, सारे, इतने, रोज, का, के, की, फालतू, अपने, अपना, तुम्हारे, आपके, मुझे, मेरे, को, हर, बार, दिन, டா, பா, இந்த, உங்க, உங்கள், சும்மா, தினமும், டெய்லி, இனி, எனக்கு, da, pa, unga, inime`,
+    last: A_MESSAGE,
+  },
+  {
+    first: "list, लिस्ट*, सूची*, லிஸ்ட்*, பட்டியல*, group, ग्रुप*, குரூப்*, number*, mera no, नंबर*, नम्बर*, நம்பர*, எண்ண*",
+    between: `${A_MESSAGE}, list, mera, mere, मेरा, मेरे, என், என்னோட, लिस्ट*, லிஸ்ட்*, group, ग्रुप*, குரூப்*, se, me, mein, apni, apne, is, iss, yahan, yaha, please, plz, naam, number, no, turant,
+      से, में, अपनी, अपने, इस, यहां, कृपया, प्लीज, नाम, नंबर, नम्बर, तुरंत, உங்க, உங்கள், இந்த, இருந்து, இங்க, இங்கிருந்து, உடனே, தயவுசெய்து, ப்ளீஸ், பேர, பேரை, la, irundhu, irunthu`,
+    last: `hata*, nikal do, nikal dijiye, nikaal do, nikaal dijiye, nikalo, nikaalo, nikaliye, delete*, remove*, हटा*, निकाल*, डिलीट*, रिमूव*,
+      எடுத்து*, எடுங்க*, எடுத்தி*, நீக்கு*, நீக்கி*, தூக்கு*, டெலீட்*, ரிமூவ்*, eduthu*, edunga*, neekku*`,
+  },
+];
+
+/**
+ * "Don't message now, I am driving", "6 baje se pehle msg mat karna": they say when to write, not to stop.
+ * All three must be in the sentence: a word for messages, a "not", and a time that will pass.
+ */
+export const NOT_NOW = {
+  message: `${A_MESSAGE}, texting, ping*`,
+  not: `dont, do not, not, mat, na, nahi, मत, ना, नहीं, வேண்டாம், வேணாம், பண்ணாதீ*, அனுப்பாதீ*, போடாதீ*, venam, vendam, pannath*, pannadh*, anuppath*, anuppadh*, anupath*, anupadh*, podath*, podadh*`,
+  time: `now, right now, tonight, night, at night, during, office time, office hours, working hours, abhi, raat, raat ko, अभी, रात, रात को, இப்ப, இப்போ, இப்போது, நைட், ippo, ippa, nightla,
+    before 1*, before 2*, before 3*, before 4*, before 5*, before 6*, before 7*, before 8*, before 9*, after 1*, after 2*, after 3*, after 4*, after 5*, after 6*, after 7*, after 8*, after 9*,
+    till 1*, till 2*, till 3*, till 4*, till 5*, till 6*, till 7*, till 8*, till 9*, se pehle, se pahle, ke pehle, से पहले, के पहले, முன்னாடி, முன்னாடியே, வரைக்கும், munnadi, varaikkum`,
+  /** With one of these it is a STOP after all: "don't message me again, not now, not ever". */
+  forGood: `stop*, again, anymore, any more, ever, never, from now, now on, now onwards, abhi se, kabhi, dobara, dubara, band, अभी से, कभी, दोबारा, दुबारा, बंद, இனி, இனிமே, இனிமேல், மறுபடி*, நிறுத்து*,
+    ini, inime, inimel, inimey, thirumba, marubadi*, niruthu*`,
+};
+
+/**
+ * "Stop the calls, WhatsApp is fine", "no offers please, only news about my parcel": the first half is no
+ * STOP when the second half says what they still want from us. Pairs of `enough` and `welcome`.
+ */
+export const STILL_WELCOME: { enough: string; welcome: string }[] = [
+  { enough: "call*, phone*, ring*, कॉल*, फोन*, கால்*, போன்*, ஃபோன்*", welcome: A_MESSAGE },
+  {
+    enough: "offer*, discount*, promo*, marketing, sale, ads, advert*, ऑफर*, छूट*, डिस्काउंट*, प्रोमो*, विज्ञापन*, ஆஃபர்*, ஆபர்*, சலுகை*, விளம்பர*",
+    welcome: "parcel*, order*, delivery*, package*, courier*, पार्सल*, ऑर्डर*, डिलीवरी*, कूरियर*, பார்சல*, ஆர்டர*, டெலிவரி*, கூரியர்*",
+  },
+];
+/** "Stop calling. Don't message either": the second half welcomes nothing. */
+export const NOT_WELCOME = `${NOT_NOW.not}, stop*, no, never, band*, बंद*, நிறுத்து*, niruthu*`;
+
+/**
+ * What people say about the address we have: "the address on the box is right", "पता बिल्कुल सही है".
+ *
+ * Here "right" is no yes to our question, and one little "not" turns it around. So we look for a word for
+ * the address, a judgement, and only small words between them.
+ */
+export const ABOUT_THE_ADDRESS = {
+  address: `address*, adress*, addres, addr, pata, pincode*, pin code*, pin, landmark*, house number, house no, flat number, flat no,
+    पता, पते, एड्रेस*, पिनकोड*, पिन कोड*, लैंडमार्क*, முகவரி*, அட்ரஸ*, அட்ரெஸ*, பின்கோடு*, லேண்ட்மார்க்*`,
+  between: `a, all, already, on, in, for, of, the, this, that, it, which, is, was, are, has, been, you, u, your, my, i, we, have, had, gave, given, told, mentioned, printed,
+    written, shown, there, here, seems, looks, very, totally, absolutely, completely, exactly, only, itself, also, still, box, label, packet, parcel*, package*, order*, bill, app, website,
+    jo, hai, h, tha, to, toh, bhi, hi, ekdum, bilkul, pura, poora, puri, likha, likhi, likhe, chhapa, chapa, diya, di, hua, hui, pe, par, me, mein, mai, wo, woh, vo, wahi, ye, yeh, ab, aap*, tum*,
+    paas, mera, mere, meri, sab, kuch, ka, ki, ke, maine, mene,
+    जो, है, था, तो, भी, ही, एकदम, बिल्कुल, बिलकुल, पूरा, लिखा, लिखी, छपा, दिया, दी, हुआ, हुई, पे, पर, में, वो, वह, वही, ये, यह, अब, आप*, पास, मेरा, मेरे, मेरी, सब, कुछ, का, की, के, मैंने, पार्सल*, डिब्बे, पैकेट,
+    எல்லாம், எல்லாமே, எதுவும், பார்சல*, பாக்ஸ்*, இருக்கற, இருக்கிற, இருக்க, உள்ள, நான், என், என்னோட, என்னுடைய, உங்க*, குடுத்த, கொடுத்த, சொன்ன, போட்ட, அது, அந்த, இந்த, ரொம்ப, ellam, irukka, irukra, kudutha, sonna`,
+  isRight: `correct, right, fine, ok, okay, good, same, proper, sahi, theek, thik, teek, wahi, wohi, सही, ठीक, वही, सेम, करेक्ट, சரி, சரிதான்*, சரியா*, சரியான*, கரெக்ட்*, அதே*, அதுதான்*, sari, seri, sariya*, correcta*, correctu*`,
+  isWrong: `wrong, incorrect, incomplete, old, outdated, galat*, purana, purani, adhura, adhoora, गलत*, पुराना, पुरानी, अधूरा, தப்பு*, தப்பா*, தவறு*, தவறா*, பழைய*, பழசு*, thappu*, thappa*, pazhaya*`,
+  not: `not, isnt, wasnt, never, no, nahi, nahin, nhi, nai, नहीं, नही, ना, இல்ல*, illa*, கிடையாது, kidaiyathu`,
+};
+
+/** With one of these in the sentence it is about the parcel, or about another number to call. */
+export const ABOUT_SOMETHING_ELSE = `order*, parcel*, product*, item*, delivery*, address*, adress*, pata, location*, naya, nayi, new, purana, old, dusra,
+  ऑर्डर*, पार्सल*, डिलीवरी*, पता, एड्रेस*, लोकेशन*, नया, पुराना, दूसरा, ஆர்டர*, பார்சல*, டெலிவரி*, முகவரி*, அட்ரஸ*, லொகேஷன்*, புது, புதிய, பழைய, வேற`;
+
+/** २२६०१० and 226010 are the same number. */
+export function asciiDigits(text: string): string {
+  return text.replace(/[\u0966-\u096f\u0be6-\u0bef]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String(code - (code >= 0x0be6 ? 0x0be6 : 0x0966));
+  });
+}
+
+/**
+ * Brings text to one plain form, so that "Don't", "फ़ोन", "४ बजे" and "haaaan" match the lists however they
  * were typed: small letters, no punctuation, one space between words and one at each end.
  */
 export function plain(text: string): string {
-  const words = text
+  const words = asciiDigits(text)
     .normalize("NFKC")
     .toLowerCase()
     .replace(/['’‘`´]/g, "") // don't -> dont
@@ -290,18 +503,26 @@ export function plain(text: string): string {
   return ` ${(words ?? []).join(" ")} `;
 }
 
-/** Makes one pattern out of a list. The longest phrase wins, and only whole words match. */
-export function pattern(list: string): RegExp {
-  const phrases = list
+/**
+ * Makes one pattern out of a list. The longest phrase wins, and only whole words match, never a part of one.
+ * Be careful with the star after a short word: "sure*" is also Suresh, "acha*" Acharya and "subha*" Subhash.
+ */
+export const pattern = (list: string): RegExp => new RegExp(`(?<= )(?:${anyOf(list)})(?= )`, "gu");
+
+/** "^k" is an "ok" only as the first word of a sentence. In "Ravi K" it is an initial, and in "mom n dad" the n is an "and". */
+const AT_THE_START = "(?<=(?:^|\\|) )";
+
+export function anyOf(list: string): string {
+  return list
     .split(",")
     .map((phrase) =>
       phrase
         .trim()
         .split(/\s+/)
-        .map((word) => (word.endsWith("*") ? `${plain(word).trim()}[^ ]*` : plain(word).trim()))
+        .map((word) => `${word.startsWith("^") ? AT_THE_START : ""}${plain(word).trim()}${word.endsWith("*") ? "[^ ]*" : ""}`)
         .join(" "),
     )
     .filter((phrase) => phrase.length > 0)
-    .sort((a, b) => b.length - a.length);
-  return new RegExp(`(?<= )(?:${phrases.join("|")})(?= )`, "gu");
+    .sort((a, b) => b.length - a.length)
+    .join("|");
 }

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { detectLanguage, openingLanguage } from "@/agent/language";
 import { read } from "@/agent/read";
 import type { AddressQuestion } from "@/agent/read-address";
+import { judge, partAsked } from "../../evals/next-step";
 import { FIRST_SET, SECOND_SET } from "../../evals/our-messages";
+import { PRACTICE } from "../../evals/practice-messages";
 import { gist } from "../../evals/reading";
 import { loadSamples, type Gold } from "../../evals/samples";
 
@@ -60,6 +62,75 @@ describe("messages we wrote ourselves", () => {
       });
     }
   }
+});
+
+describe("the rules alone, when the AI is down", () => {
+  it("may miss a message of the practice set, but never does anything that nobody asked for", () => {
+    const all = Object.values(PRACTICE).flat();
+    const verdicts = all.map(({ text, asked = null, expect }) => ({ text, verdict: judge(read(text, { asked: partAsked(asked) }), expect, asked) }));
+    expect(verdicts.filter(({ verdict }) => verdict === "harmful")).toEqual([]);
+    // Not a goal, only a guard against making it worse. For how good the agent really is, see the exams in docs/agent.md.
+    expect(verdicts.filter(({ verdict }) => verdict === "right").length / all.length).toBeGreaterThan(0.6);
+  });
+});
+
+describe("STOP in other words", () => {
+  it.each(`take my number off your list | please remove this number from your WhatsApp list | get me off this list
+    I don't want any more messages from you | please stop all these messages | mera number apni list se hata do
+    whatsapp pe message bhejna band karo | mujhe koi message nahi chahiye | aage se koi message na aaye | list se mera naam nikal do
+    अब कोई मैसेज ना आए | मेरा नंबर लिस्ट से हटा दीजिए | व्हाट्सएप पर मैसेज भेजना बंद कीजिए | ये मैसेज वगैरह बंद कर दो
+    இனிமே மெசேஜ் வரக்கூடாது | என் நம்பரை லிஸ்ட்ல இருந்து நீக்குங்க | எனக்கு மெசேஜ் எதுவும் வேண்டாம் | inime message anuppatheenga`.split(/[|\n]/))(
+    "%s",
+    (text) => expect(understand(text)).toBe("opt_out"),
+  );
+
+  // To silence somebody who still waits for the parcel is just as bad.
+  it.each(`I never got your message | message me before coming | don't call, message me | stop the delivery and message me
+    remove this item from my order list | no more calls to my old number, take the new one | stop at the gate and message me
+    mera whatsapp band hai call karo | msg nahi aaya | ghar se nikal gaya hu whatsapp karna | purana number hata do naya number ye hai
+    message abhi mat karo meeting me hoon | मैसेज नहीं आया | मेरा व्हाट्सएप बंद है | पुराना नंबर हटा दो
+    மெசேஜ் வரல | வர்றதுக்கு முன்னாடி மெசேஜ் பண்ணுங்க | என் பழைய நம்பரை எடுத்துடுங்க | நாளைக்கு வர வேண்டாம்`.split(/[|\n]/))(
+    "but not: %s",
+    (text) => expect(understand(text)).not.toContain("opt_out"),
+  );
+});
+
+describe("the wrong person", () => {
+  it.each(["Wrong number", "you have the wrong number", "galat number hai", "wrong number hai bhai", "गलत नंबर है", "ராங் நம்பர்"])(
+    "%s",
+    (text) => expect(understand(text)).toBe("wrong_number"),
+  );
+  it("is not somebody with a wrong address", () => {
+    expect(understand("the house number is wrong")).not.toContain("wrong_number");
+    expect(understand("pata galat hai")).toBe("address_wrong");
+  });
+});
+
+describe("times that are easy to read wrongly", () => {
+  // "Before noon" was once read as "noon", and booked the afternoon.
+  it.each([
+    ["before noon please", "morning"],
+    ["tomorrow before lunch", "+1 morning"],
+    ["kal dopahar se pehle", "+1 morning"],
+    ["दोपहर से पहले भेज दो", "morning"],
+    ["after lunch", "afternoon"],
+    // The end of a time is not a part of it: until 12 is still the morning.
+    ["before 12", "morning"],
+    ["10 to 12 am", "morning"],
+    ["by 4 pm", "afternoon"],
+    ["after 4 pm", "evening"],
+    ["till 11 am tomorrow", "+1 morning"],
+    ["9 se 11 baje", "morning"],
+    ["4 ke baad aana", "evening"],
+    ["11 se pehle bhej do", "morning"],
+    // The day after "except" is the one that does not suit them.
+    ["any day except monday", "any"],
+    ["any day but monday", "any"],
+    ["monday chhod ke kabhi bhi", "any"],
+    ["திங்கள் தவிர எப்போ வேணும்னாலும்", "any"],
+  ])("%s", (text, expected) => {
+    expect(understand(text).replace(/^(?:deliver|yes) ?/, "")).toBe(expected);
+  });
 });
 
 describe("messages that are easy to read wrongly", () => {
@@ -123,6 +194,11 @@ describe("addresses", () => {
     ["२२६०१०", "pincode", "- / - / 226010"],
     ["tomorrow morning", "address", "+1 morning"],
     ["Address galat hai. Flat 302, Shanti Apartments, SBI ATM ke paas, 411021", "house", "Flat 302, Shanti Apartments / SBI ATM / 411021"],
+    // A sentence is no address, even when we have asked for one.
+    ["your boy knows the place", "address", ""],
+    ["let me check and tell you", "address", "not_yet"],
+    ["Happy Heights", "address", "Happy Heights / - / -"],
+    ["near fast food corner", "address", "- / fast food corner / -"],
   ] as const)("%s, when we asked for the %s", (text, asked, expected) => {
     expect(understand(text, asked)).toBe(expected);
   });
@@ -135,6 +211,15 @@ describe("addresses", () => {
     ["landmark is wrong", "address_wrong"],
   ])("%s", (text, expected) => {
     expect(understand(text)).toBe(expected);
+  });
+
+  it.each([
+    "Flat 12, Rose Apartments, near temple, 400021, call 9876543210",
+    "Flat 12, Rose Apartments, near temple, 400021, my mobile no. is 98765 43210",
+    "Flat 12, Rose Apartments, near temple, 400021. Call me on +91 98765-43210",
+    "Phone: 09876543210, Flat 12, Rose Apartments, near temple, 400021",
+  ])("leaves the phone number, and the words around it, out of the address: %s", (text) => {
+    expect(read(text).address).toEqual({ line1: "Flat 12, Rose Apartments", landmark: "temple", city: null, pincode: "400021" });
   });
 
   it("does not mistake a phone number for a pincode", () => {
@@ -158,6 +243,8 @@ describe("the language of the chat", () => {
     ["naalaikku kaalaila vaanga", "ta"],
     ["पता गलत है। Flat 302, Shanti Apartments", "hi"],
     ["Please come tomorrow", "en"],
+    ["discount kidaikuma?", "ta"],
+    ["sirf Thursday", "hinglish"],
     ["STOP", null],
     ["ok", null],
     ["560038", null],

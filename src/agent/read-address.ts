@@ -1,13 +1,15 @@
 import { cityNamed } from "./cities";
 import { findMeaning } from "./meaning";
 import type { AddressParts } from "./reading";
-import { plain } from "./words";
+import { SENTENCE_WORDS } from "./sentence-words";
+import { asciiDigits, plain } from "./words";
 
 /**
  * Takes the address out of a message: house and street, landmark, city and pincode.
  *
- * This happens here, on our own server, and never in an AI model: addresses and phone numbers must
- * not end up in anyone else's logs. What is left of the message (`rest`) goes on to the next reader.
+ * This happens here, on our own server. The AI may help to sort an address, but it sees "[N1], [W1] Road"
+ * in place of the words, see src/ai: addresses and phone numbers must not end up in anyone else's logs.
+ * What is left of the message (`rest`) goes on to the next reader.
  *
  *   "Address galat hai. Flat 302, Shanti Apartments, SBI ATM ke paas, pincode 226010. Kal subah aana"
  *    -> line1 "Flat 302, Shanti Apartments", landmark "SBI ATM", pincode "226010",
@@ -39,7 +41,7 @@ export function readAddress(
       if (place === "") continue;
       const city = cityNamed(place);
       if (city) parts.city = city;
-      else if (!looksLikeAPlace(place)) rest.push(found ? place : piece);
+      else if (!looksLikeAPlace(place) || isASentence(place)) rest.push(found ? place : piece);
       else if (asked === "landmark" && !parts.landmark && !isAboutAPlace(place)) parts.landmark = place;
       else lines.push(place);
     }
@@ -68,10 +70,13 @@ const SIX_DIGITS = /(?<![\d/-])([1-9]\d{2}\s?\d{3})(?![\d/])/g;
 /** "..., near SBI ATM, 40002": a number of this length alone between commas is a mistyped pincode. */
 const LONELY = /(?<=^|[,.;:\n]\s*|sorry,?\s+)(\d{5}|\d{7})(?=\s*(?:$|[,.;\n]|hai|है))/gi;
 const ANY_NUMBER = /(?<!\d)(\d{4,8})(?!\d)/g;
+/** "400021 or 400022": we cannot choose for them, so we take neither and ask. */
+const EITHER = /(?<!\d)[1-9]\d{2}\s?\d{3}[\s,]+(?:or|ya|या|அல்லது)[\s,]+[1-9]\d{2}\s?\d{3}(?!\d)/giu;
 const NOT_THIS = /(?:not|wrong)\s*$/i;
 const NOT_THIS_AFTER = /^\s*(?:nahi|nahin|nhi|not|galat|is wrong|नहीं|गलत|இல்லை|தவறு|தப்பு)/i;
 
 function takePincode(text: string, asked: AddressQuestion | null): { pincode: string | null; body: string } {
+  text = text.replace(EITHER, " ");
   const patterns = [NAMED_PIN, SIX_DIGITS, LONELY, ...(asked === "pincode" ? [ANY_NUMBER] : [])];
   for (const numbers of patterns) {
     const wanted = [...text.matchAll(numbers)].filter(
@@ -123,9 +128,9 @@ const clean = (name: string) => name.replace(/[\s.!?।]+$/u, "").replace(/\s+(?
 
 // --- House and street -----------------------------------------------------------------------------
 
-const STREET =
+export const STREET =
   "road|rd|street|st|lane|marg|nagar|colony|layout|enclave|extension|extn|vihar|society|residency|apartments?|salai|theru|puram" +
-  "|रोड|सड़क|नगर|कॉलोनी|मार्ग|தெரு|நகர்|சாலை|வீதி|காலனி";
+  "|रोड|सड़क|नगर|विहार|कॉलोनी|मार्ग|தெரு|நகர்|சாலை|வீதி|காலனி";
 const PLACE_WORD = new RegExp(
   `(?<![\\p{L}\\p{M}])(?:${STREET}|flat|house|h\\.?\\s?no|door|plot|building|bldg|tower|block|wing|floor|sector|phase|gali|cross|villa` +
     `|heights|complex|estate|chowk|bhavan|nivas|फ्लैट|मकान|गली|सेक्टर|प्लॉट|अपार्टमेंट|மாடி|பிளாட்|கதவு)(?![\\p{L}\\p{M}])`,
@@ -157,7 +162,7 @@ const LEAD_IN = new RegExp(
   "iu",
 );
 
-function withoutLeadIn(piece: string): string {
+export function withoutLeadIn(piece: string): string {
   let place = piece;
   for (let i = 0; i < 2; i++) place = place.replace(LEAD_IN, "").replace(/^[\s:=–-]+/, "");
   return clean(place);
@@ -168,6 +173,11 @@ function looksLikeAPlace(piece: string): boolean {
   const text = piece.replaceAll("/", " "); // "12/3" is a house number here, not the 12th of March.
   const words = plain(text).trim().split(" ").filter(Boolean);
   return findMeaning(text).unread.length * 2 >= Math.max(1, words.length);
+}
+
+/** "Your boy knows the place", when we have asked for the address. With a number in it, it may still be one. */
+function isASentence(piece: string): boolean {
+  return !/\d/.test(piece) && plain(piece).trim().split(" ").some((word) => SENTENCE_WORDS.has(word));
 }
 
 // --- Text -----------------------------------------------------------------------------------------
@@ -187,14 +197,15 @@ function sentencesOf(text: string): string[] {
   return sentences.map((s) => s.trim()).filter((s) => /[\p{L}\p{N}¶]/u.test(s));
 }
 
-/** २२६०१० and 226010 are the same pincode. */
-function asciiDigits(text: string): string {
-  return text.replace(/[\u0966-\u096f\u0be6-\u0bef]/g, (digit) => {
-    const code = digit.charCodeAt(0);
-    return String(code - (code >= 0x0be6 ? 0x0be6 : 0x0966));
-  });
-}
+/** A phone number, with the words in front of it: "call me on 98400 12345", "Mob. no: 9840012345". */
+const PHONE = new RegExp(
+  "(?:(?<![\\p{L}\\p{M}\\p{N}])(?:(?:my|mera|please|pls|and|aur|or|alternate|other)\\s+)*" +
+    "(?:(?:call|phone|ph|mobile|mob|cell|contact|whatsapp|number|no|फोन|फ़ोन|मोबाइल|नंबर|போன்|மொபைல்|நம்பர்)[\\s.:#=-]+)+" +
+    "(?:(?:me|us|on|at|is|hai|है|to)[\\s.:-]+)*)?" +
+    "(?<!\\d)(?:\\+?91[\\s-]?|0)?[6-9]\\d{4}[\\s-]?\\d{5}(?!\\d)",
+  "giu",
+);
 
 function withoutPhones(text: string): string {
-  return text.replace(/(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, " ");
+  return text.replace(PHONE, " ");
 }
