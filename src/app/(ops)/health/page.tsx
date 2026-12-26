@@ -53,7 +53,7 @@ function KeyParts({ day }: { day: LastDay }) {
   return (
     <Tiles>
       <Tile label="Background job" value={last_run_ms_ago === null ? "–" : `${duration(last_run_ms_ago)} ago`}>
-        It has run {runs.toLocaleString("en-IN")} times, and should run every minute{run_ms !== null && `. It takes ${seconds(run_ms)}`}
+        It has run {runs === 1 ? "once" : `${runs.toLocaleString("en-IN")} times`}, and should run every minute{run_ms !== null && `. It takes ${seconds(run_ms)}`}
       </Tile>
       <Tile label="Answered by the TMS" value={percent(calls - unanswered, calls)}>
         {calls.toLocaleString("en-IN")} calls, {unanswered} without an answer, {over_limit} above the limit
@@ -78,6 +78,7 @@ function Work({ day }: { day: LastDay }) {
     { what: "Told customers how such a change ended", n: day.reported },
     { what: "Ended other chats of customers who said STOP", n: day.silenced },
     { what: "Took back chats that a person had left", n: day.released },
+    { what: "Ended calls that nobody had picked up", n: day.hung_up },
   ];
   return (
     <div className="rounded-lg border border-line bg-card">

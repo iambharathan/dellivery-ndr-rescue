@@ -1,9 +1,11 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { LANGUAGES } from "@/agent/language";
-import { customerToken } from "@/chat/customer";
+import { callMe, customerToken, parcelOf } from "@/chat/customer";
+import type { DeskResult } from "@/chat/desk";
 import { liveChat } from "@/chat/live";
 import { startTestDelivery } from "@/chat/try-it";
 import { env } from "@/lib/env";
@@ -27,4 +29,18 @@ export async function startTry(_: string | null, form: FormData): Promise<string
   });
   if ("problem" in started) return started.problem;
   redirect(`/try/${customerToken(started.shipmentId, APP_ENCRYPTION_KEY)}`);
+}
+
+/** Without waiting until the agent gives up on the chat. */
+export async function letAgentCallMe(token: string): Promise<DeskResult> {
+  const shipmentId = parcelOf(token, env().APP_ENCRYPTION_KEY);
+  if (!shipmentId) return { ok: false, problem: "This link is not valid." };
+  try {
+    return await callMe(liveChat(), shipmentId);
+  } catch (error) {
+    log.error("try.call_failed", { error });
+    return { ok: false, problem: "Something went wrong on our side. Please try again." };
+  } finally {
+    refresh();
+  }
 }

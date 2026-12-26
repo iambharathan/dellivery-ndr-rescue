@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { startCall } from "@/chat/call";
 import * as desk from "@/chat/desk";
 import { liveChat } from "@/chat/live";
 import type { ChatDeps } from "@/chat/store";
@@ -36,6 +37,10 @@ const words = (form: FormData, name: string): string => {
 
 export async function takeOver(chatId: string): Promise<Result> {
   return atDesk(chatId, desk.takeOver);
+}
+
+export async function letAgentCall(chatId: string): Promise<Result> {
+  return atDesk(chatId, (deps, user, id) => startCall(deps, user.username, id));
 }
 
 export async function handBack(chatId: string): Promise<Result> {

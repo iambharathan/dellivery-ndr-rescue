@@ -8,6 +8,7 @@ import { Conversation } from "@/app/ui/conversation";
 import { Live } from "@/app/ui/live";
 import { Tag } from "@/app/ui/tag";
 import { Timeline } from "@/app/ui/timeline";
+import { isSilent, whyNoCall } from "@/chat/call";
 import { customerToken } from "@/chat/customer";
 import { nextOfAgent } from "@/chat/desk";
 import { factsOf } from "@/chat/facts";
@@ -25,7 +26,7 @@ import { chatOnly, loadStory, type Story } from "@/ops/story";
 import { SLOTS } from "@/tms/types";
 import { describe } from "@/writes/intent";
 import { stuckWrites } from "@/writes/stuck";
-import { AddressForm, BookForm, Composer, HandBack, OptOutForm, PrepaidForm, ReturnForm, StuckForm, TakeOver, type SlotChoice } from "./desk";
+import { AddressForm, BookForm, Composer, HandBack, LetAgentCall, OptOutForm, PrepaidForm, ReturnForm, StuckForm, TakeOver, type SlotChoice } from "./desk";
 
 export const metadata: Metadata = { title: "Conversation" };
 
@@ -106,7 +107,7 @@ export default async function ParcelPage({ params, searchParams }: PageProps<"/s
               </div>
               {chat && (
                 <div className="border-t border-line px-5 py-4">
-                  {isMine ? <MyChat chat={chat} story={story} /> : <NotMyChat chat={chat} handler={handler?.username ?? null} />}
+                  {isMine ? <MyChat chat={chat} story={story} /> : <NotMyChat chat={chat} handler={handler?.username ?? null} canCall={isSilent(chat, lastSender)} />}
                 </div>
               )}
             </>
@@ -135,7 +136,7 @@ function Tab({ href, isOpen, children }: { href: string; isOpen: boolean; childr
 
 // --- Who answers the customer -----------------------------------------------------------------------
 
-function NotMyChat({ chat, handler }: { chat: Chat; handler: string | null }) {
+function NotMyChat({ chat, handler, canCall }: { chat: Chat; handler: string | null; /** The customer does not answer the agent. */ canCall: boolean }) {
   if (chat.status === "opted_out") return <p className="text-sm text-muted">This customer said STOP. Nobody can write to them again.</p>;
   const isUrgent = chat.status === "needs_human" && !handler;
   const who = handler
@@ -146,9 +147,12 @@ function NotMyChat({ chat, handler }: { chat: Chat; handler: string | null }) {
         ? "The agent answers this customer."
         : "This chat is over. If the customer writes again, the agent answers.";
   return (
-    <TakeOver chatId={chat.id} isUrgent={isUrgent}>
-      {who}
-    </TakeOver>
+    <div className="flex flex-col gap-3">
+      <TakeOver chatId={chat.id} isUrgent={isUrgent}>
+        {who}
+      </TakeOver>
+      {canCall && chat.channel !== "eval" && <LetAgentCall chatId={chat.id} problem={whyNoCall(chat, new Date())} />}
+    </div>
   );
 }
 

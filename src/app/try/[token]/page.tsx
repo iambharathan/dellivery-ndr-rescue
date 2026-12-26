@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Phone } from "@/app/chat/phone";
 import { Timeline } from "@/app/ui/timeline";
+import { isSilent } from "@/chat/call";
 import { loadCustomerChat, parcelOf } from "@/chat/customer";
 import { db } from "@/db/client";
 import { env } from "@/lib/env";
 import { policyText } from "@/ops/labels";
 import { isByAPerson, loadStory, type StoryEntry } from "@/ops/story";
+import { CallMe } from "../call-me";
 import { IDEAS } from "../ideas";
 import { REASONS } from "../reasons";
 
@@ -26,6 +28,7 @@ export default async function TryPage({ params }: PageProps<"/try/[token]">) {
   const { shipment, failure, entries, policy } = story;
   const reason = REASONS.find(({ code }) => code === failure?.reasonCode)?.text;
   const ownSettings = policyText(policy);
+  const lastSender = entries.findLast((entry) => entry.type === "message")?.sender ?? null;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4 sm:px-6 lg:h-dvh lg:min-h-[36rem] lg:flex-none">
@@ -38,7 +41,8 @@ export default async function TryPage({ params }: PageProps<"/try/[token]">) {
             {ownSettings && ` What ${shipment.brand} wants from the agent: ${ownSettings.charAt(0).toLowerCase()}${ownSettings.slice(1)}.`}
           </p>
         </div>
-        <nav className="flex gap-5 text-sm">
+        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          {!chat.call && isSilent(story.chat, lastSender) && <CallMe token={token} />}
           <Link href="/" className="underline underline-offset-4 hover:text-brand">
             New test delivery
           </Link>

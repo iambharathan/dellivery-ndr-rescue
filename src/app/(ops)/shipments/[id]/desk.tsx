@@ -5,7 +5,7 @@ import { BUTTONS, FIELD } from "@/app/ui/styles";
 import { Outcome, useSubmit } from "@/app/ui/submit";
 import type { Translated } from "@/db/schema";
 import type { WriteIntent } from "@/tms/types";
-import { changeParcel, closeChat, giveUpStuck, handBack, retryStuck, sendMessage, takeOver } from "./actions";
+import { changeParcel, closeChat, giveUpStuck, handBack, letAgentCall, retryStuck, sendMessage, takeOver } from "./actions";
 
 /** Everything on the conversation page that a person can click. What it does is decided in src/chat/desk.ts. */
 
@@ -20,6 +20,24 @@ export function TakeOver({ chatId, isUrgent, children }: { chatId: string; isUrg
         <button disabled={isPending} className={isUrgent ? BUTTONS.main : BUTTONS.other}>
           {isPending ? "One moment…" : "Take over"}
         </button>
+      </div>
+      <Outcome result={result} />
+    </form>
+  );
+}
+
+/** For customers who do not answer in the chat. */
+export function LetAgentCall({ chatId, problem }: { chatId: string; /** Why it cannot call now. */ problem: string | null }) {
+  const { result, isPending, form } = useSubmit(() => letAgentCall(chatId));
+  return (
+    <form {...form} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">{problem ?? "The customer has not answered the last message."}</p>
+        {!problem && (
+          <button disabled={isPending} className={BUTTONS.other}>
+            {isPending ? "One moment…" : "Let the agent call"}
+          </button>
+        )}
       </div>
       <Outcome result={result} />
     </form>

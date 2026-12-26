@@ -48,7 +48,7 @@ function Bubble({ message }: { message: Message }) {
   const { sender, text, trace, ai, at } = message;
   return (
     <div className={`flex max-w-[85%] flex-col gap-1 ${sender === "customer" ? "items-start self-start" : "items-end self-end"}`}>
-      <div className={`rounded-xl px-3.5 py-2 text-[15px] leading-relaxed whitespace-pre-line ${BUBBLES[sender]}`}>
+      <div className={`rounded-xl px-3.5 py-2 text-[15px] leading-relaxed wrap-anywhere whitespace-pre-line ${BUBBLES[sender]}`}>
         {text}
         {trace.english && (
           <p lang="en" className="mt-2 hidden border-t border-ink/10 pt-2 text-sm text-muted group-has-[[name=english]:checked]/chat:block">

@@ -6,8 +6,9 @@ import type { AnswerRow } from "@/agent/answers";
 import { dayInWords } from "@/agent/dates-in-words";
 import type { Language } from "@/agent/language";
 import { usePolling } from "@/app/ui/use-polling";
-import type { ChatLine, CustomerChat } from "@/chat/customer";
+import type { CALL_NEWS, ChatLine, CustomerChat } from "@/chat/customer";
 import { istDate, istTime } from "@/lib/ist";
+import { Call } from "./call";
 import { PHONE_WORDS, type PhoneWords } from "./words";
 
 /** A message that the server has not confirmed yet. */
@@ -34,13 +35,16 @@ export function Phone({ token, initial, contact, ideas, hasCompany = false }: Pr
   const router = useRouter();
   const [chat, setChat] = useState(initial);
   const [sent, setSent] = useState<Waiting[]>([]);
+  /** They have picked up the phone, and did it here. If they did it on another page, this one just stops ringing. */
+  const [hasPickedUp, setPickedUp] = useState(false);
   const queue = useRef(Promise.resolve());
   const words = PHONE_WORDS[chat.language];
   const address = `/api/chat/${token}`;
 
   const show = (news: CustomerChat) => {
     // An answer to an older question can arrive later than a newer one.
-    setChat((before) => (lastId(news) < lastId(before) ? before : news));
+    setChat((before) => (lastEvent(news) < lastEvent(before) ? before : news));
+    if (!news.call) setPickedUp(false);
     if (hasCompany) router.refresh();
   };
 
@@ -50,6 +54,10 @@ export function Phone({ token, initial, contact, ideas, hasCompany = false }: Pr
     if (response.status === 200) show(await response.json());
   }, 3);
 
+  /** It arrives even if they close the page now. */
+  const post = (body: { id: string; text: string } | { call: (typeof CALL_NEWS)[number] }) =>
+    fetch(address, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true });
+
   /** One after the other, so that "Flat 302" cannot overtake "Shanti Apartments". */
   const send = (text: string, id: string = crypto.randomUUID()) => {
     const change = (problem: string | null) =>
@@ -57,11 +65,7 @@ export function Phone({ token, initial, contact, ideas, hasCompany = false }: Pr
     change(null);
     queue.current = queue.current.then(async () => {
       try {
-        const response = await fetch(address, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id, text }),
-        });
+        const response = await post({ id, text });
         if (response.ok) show(await response.json());
         else change(response.status === 429 ? words.tooMany : words.notSent);
       } catch {
@@ -70,11 +74,24 @@ export function Phone({ token, initial, contact, ideas, hasCompany = false }: Pr
     });
   };
 
+  /** What has become of a call. */
+  const report = async (call: (typeof CALL_NEWS)[number]) => {
+    setPickedUp(call === "answered");
+    const response = await post({ call }).catch(() => null);
+    if (response?.ok) show(await response.json());
+    // No connection. If it still rings, they can try once more.
+    else setPickedUp(false);
+  };
+
   const waiting = sent.filter(({ id }) => !chat.lines.some((line) => line.clientId === id));
   const isTyping = chat.isTyping || waiting.some(({ problem }) => !problem);
+  const isOnThePhone = chat.call !== null && (chat.call.isRinging || hasPickedUp);
 
   return (
-    <section lang={LANG[chat.language]} aria-label="Chat" className="flex h-full min-h-0 flex-col overflow-hidden bg-wa-wall text-[15px] text-[#111b21] [--color-brand:var(--color-wa-head)]">
+    <section lang={LANG[chat.language]} aria-label="Chat" className="relative flex h-full min-h-0 flex-col overflow-hidden bg-wa-wall text-[15px] text-[#111b21] [--color-brand:var(--color-wa-head)]">
+      {chat.call && isOnThePhone && (
+        <Call call={chat.call} words={words} isAnswered={hasPickedUp} isBusy={isTyping} report={(news) => void report(news)} say={send} />
+      )}
       <header className="flex items-center gap-3 bg-wa-head px-4 py-2.5 text-white">
         <span aria-hidden className="grid size-10 place-items-center rounded-full bg-white text-lg font-semibold text-wa-head">
           D
@@ -86,7 +103,7 @@ export function Phone({ token, initial, contact, ideas, hasCompany = false }: Pr
       </header>
 
       {/* Turned around, so that it opens at the last message and stays there. */}
-      <div tabIndex={0} role="log" className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-3 py-4 outline-offset-[-2px] sm:px-5">
+      <div tabIndex={0} role="log" inert={isOnThePhone} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-3 py-4 outline-offset-[-2px] sm:px-5">
         <div className="flex flex-col gap-1.5">
           <Lines lines={chat.lines} language={chat.language} words={words} />
           {waiting.map(({ id, text, problem }) => (
@@ -100,16 +117,17 @@ export function Phone({ token, initial, contact, ideas, hasCompany = false }: Pr
       {chat.hasStopped ? (
         <p className="bg-white/70 px-5 py-4 text-center text-sm text-[#54656f]">{words.stopped(contact)}</p>
       ) : (
-        <>
+        <div inert={isOnThePhone}>
           {ideas && <Ideas texts={ideas[chat.language]} choose={send} />}
           <WriteBox words={words} send={send} />
-        </>
+        </div>
       )}
     </section>
   );
 }
 
-const lastId = ({ lines }: CustomerChat) => lines.at(-1)?.id ?? 0;
+/** Every message and every call leaves an entry on the timeline, and the pulse begins with the number of the last one. */
+const lastEvent = ({ pulse }: CustomerChat) => Number.parseInt(pulse);
 /** For the browser: the right letters, hyphens and voice. */
 const LANG: Record<Language, string> = { en: "en-IN", hinglish: "hi-Latn", hi: "hi", ta: "ta" };
 

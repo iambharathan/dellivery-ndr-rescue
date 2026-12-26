@@ -53,7 +53,7 @@ function Entry({ entry }: { entry: StoryEntry }) {
     }
     case "message":
       return (
-        <div className="flex max-w-xl flex-col gap-1">
+        <div className="flex max-w-xl flex-col gap-1 wrap-anywhere">
           <p className="text-xs leading-6 text-muted">{entry.trace.by ?? SENDERS[entry.sender]}</p>
           <p className="text-[15px] leading-relaxed whitespace-pre-line">{entry.text}</p>
           {entry.trace.english && (
