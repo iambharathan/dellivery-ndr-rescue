@@ -2,11 +2,18 @@
 
 When a cash-on-delivery parcel cannot be delivered, someone has to reach the customer before it is sent back. This app does that over chat, in English, Hinglish, Hindi and Tamil: it agrees on a new slot, a corrected address or a switch to prepaid, and writes the result back to the delivery system (the TMS) **exactly once**, even when the TMS loses its reply.
 
-Built for the India AI Open, Round 2, Forward Deployed Engineer track. **Work in progress:** phases 1 and 2 of 6 are built, see the status below. The live link follows.
+Built for the India AI Open, Round 2, Forward Deployed Engineer track. **Work in progress:** phases 1 to 3 of 6 are built, see the status below.
 
 - [Discovery note](docs/discovery.md): users, today's process, success metrics, scope and risks, on two pages
 - [What the TMS sandbox really does](docs/tms-findings.md): what we measured, and how the code deals with it
-- [How the conversation agent works](docs/agent.md): an example chat, the rules, and how well it understands
+- [How the conversation agent works](docs/agent.md): an example chat, the rules, what the AI gets to see, and how well it understands
+
+## Live site and test login
+
+- **Site:** https://dellivery-rescue.vercel.app
+- **Console:** [log in](https://dellivery-rescue.vercel.app/login) with the username `reviewer` and the password `tKAjguKqlRkZ`
+- **Test hooks:** switched on, see [below](#the-test-hooks)
+- **Health:** https://dellivery-rescue.vercel.app/api/health also says which commit is running
 
 ## Feature status
 
@@ -14,11 +21,12 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track. **Work in
 | --- | --- | --- |
 | M1 | Discovery note | Done |
 | M2 | TMS client: retries, rate limit, pagination, writes that never happen twice | Done |
-| M3 | Conversation agent in four languages | Works, with rules only. Next: AI for messages the rules cannot read, and one reminder when nobody answers |
+| M3 | Conversation agent in four languages: rules first, an AI model for what they cannot read, one reminder when nobody answers | Done |
 | M4 | Write-back and timeline per parcel | Done |
 | M5 | Ops console with human takeover and metrics | Login, list and timeline work. Filters, takeover and metrics come next |
-| M6 | Safety: masking, no promises, STOP | No promises, STOP and masked logs are done. Masking for the AI comes together with the AI |
-| G1, G2 | Accuracy report and cost per rescue, settings per brand | The 300 sample chats are played and judged automatically. Cost and settings are not started |
+| M6 | Safety: names, phone numbers and addresses are hidden from the AI and from the logs, no promises about money, STOP for the whole phone number | Done |
+| G1 | Accuracy report and cost per rescue | The 300 sample chats are played and judged automatically, and [three sets of unseen messages](docs/agent.md#messages-that-the-agent-had-never-seen) show how well it reads. The cost per rescue comes next |
+| G2 | Settings per brand | Not started |
 | Bonus | Pincode check with the TMS, replies in Hindi and Tamil script | Done |
 | | The two test hooks under `/api/eval` | Done |
 
@@ -34,13 +42,13 @@ pnpm db:migrate                # creates the tables
 pnpm dev                       # http://localhost:3000
 ```
 
-`pnpm chat` then lets you play the customer, on a fresh parcel in the TMS sandbox. `pnpm ops:user yourname` makes a login for the console and prints its password. `pnpm tms:sync` loads the open failed deliveries from the sandbox. The first run takes about two minutes, because the TMS allows 30 calls a minute.
+Everything also works without an OpenAI key. The agent then reads with its own rules only, and asks again more often.
 
-**Test logins:** they will be listed here together with the live link.
+`pnpm chat` then lets you play the customer, on a fresh parcel in the TMS sandbox. `pnpm ops:user yourname` makes a login for the console and prints its password. `pnpm tms:sync` loads the open failed deliveries from the sandbox. The first run takes about two minutes, because the TMS allows 30 calls a minute.
 
 ## The test hooks
 
-They are on when `EVAL_HOOKS_ENABLED=true`. They need no login, because the caller brings their own TMS key and can only reach what belongs to it.
+They are on when `EVAL_HOOKS_ENABLED=true`, as on the live site. They need no login, because the caller brings their own TMS key and can only reach what belongs to it.
 
 ```bash
 curl -X POST http://localhost:3000/api/eval/conversations \
@@ -64,6 +72,7 @@ The second one answers only when the write to the TMS is finished. That can take
 | `pnpm tms:soak 20` | Books 20 parcels in the real sandbox, then asks the sandbox how many bookings it has. `LOSE=0.5` throws away half of its replies |
 | `CHAOS_SEEDS=30 pnpm test chaos` | 30 random disasters: lost replies, hangs, rate limits, dying servers, double confirmations |
 | `pnpm eval:live` | Plays 36 sample chats over the test hooks against the real sandbox, and lets the sandbox judge. `--app https://...` tests a live site |
+| `pnpm eval:reading` | Lets the rules and the AI read 451 made-up messages, and counts the right and the harmful ones. Needs an OpenAI key and costs about 2 cents |
 
 ## How one "yes" becomes one booking
 
@@ -84,9 +93,9 @@ The code is in [`src/writes`](src/writes), and [`tests/integration/chaos.test.ts
 
 It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Vercel](https://vercel.com).
 
-1. **Database.** Create a Supabase project in the Mumbai region. Under "Connect", copy the address of the **transaction pooler**.
+1. **Database.** Create a Supabase project in the Mumbai region. Under "Connect", copy the address of the **transaction pooler** and put your password into it. Do not build the address by hand: a region has several poolers, and only one knows your project.
 2. **App.** Import this repository in Vercel and set the variables from `.env.example`, with that address as `DATABASE_URL`. The build creates the tables, and [`vercel.json`](vercel.json) puts the servers next to the database.
-3. **Background job.** Put the same variables into `.env.live` on your machine and run `pnpm live:schedule https://your-app.vercel.app`. The database then calls the app once a minute to finish writes that are still waiting. The script also checks that the first call works.
+3. **Background job.** Put the same variables into `.env.live` on your machine and run `pnpm live:schedule https://your-app.vercel.app`. The database then calls the app once a minute, to finish writes that are still waiting and to remind customers who have not answered. The script also checks that the first call works.
 4. **Login.** `pnpm live:user yourname` makes a login for the live console.
 5. **Check it.** `pnpm eval:live --app https://your-app.vercel.app`
 
@@ -95,7 +104,8 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | Folder | What is in it |
 | --- | --- |
 | `src/agent` | The brain: reading a message, deciding, the texts. No database and no network |
-| `src/chat` | One customer message from start to end, the test hooks, the background job |
+| `src/ai` | Hides everything private, asks the AI model, and puts the customer's own words back |
+| `src/chat` | One customer message from start to end, the test hooks, STOP, the reminder, the background job |
 | `src/ops` and `src/app` | Login, list and timeline for the ops team, and the web routes |
 | `src/tms` | The only code that talks to the TMS: client, rate limit, reply shapes |
 | `src/writes` | Saving a change and settling it exactly once |
@@ -103,7 +113,7 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | `src/db` | Tables. The SQL is in `drizzle` |
 | `src/lib` | Settings, encryption, masked logs, Indian dates |
 | `fake-tms` | A stand-in for the TMS that can lose replies, hang and refuse |
-| `evals` | The 300 sample chats, our own test messages, and the judge |
+| `evals` | The 300 sample chats, our own test messages, the exams, and the judge |
 | `scripts` | Migrate, sync, soak test, logins, and playing the customer |
 
 ## AI usage log
@@ -112,6 +122,8 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | --- | --- | --- | --- |
 | 21 Dec 2026 | Claude Fable 5.2 | A first architecture draft and build plan | Used it as input, not as the final plan |
 | 24 Dec 2026 | Claude Code (Opus 5.6) | Reviewed that draft, tested the sandbox, wrote the phase 1 code, tests and documents | TypeScript, Next.js and OpenAI; the plan in six phases; the start of phase 1 |
-| 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 2 code, tests and documents: agent, test hooks, timeline | The start of phase 2 |
+| 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 2 code, tests and documents: agent, test hooks, timeline. Created the Supabase and Vercel projects through their connectors, launched the site and tested it | The start of phase 2, and to go live before phase 3. I made the commits and pushes, and pasted the passwords and secrets myself |
+| 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 3 code, tests and documents: AI reader, masking, reminder, STOP by phone number, limit on wrong passwords. Labelled the messages of both exams | OpenAI as the AI company, with my own key, and the start of phase 3 |
+| 25 Dec 2026 | OpenAI models, called by scripts of Claude Code | `gpt-6-luna` and `gpt-6.1-terra` listed everyday words, wrote made-up chats to collect more of them, and checked the list for names. It says which words may pass the masking. `gpt-6.2-sol` wrote the messages of the exams. No customer data was used | |
 
-No AI model runs inside the product yet.
+**Inside the product,** OpenAI's `gpt-6-luna` reads the messages that our own rules cannot. It sees no names, phone numbers or addresses, it writes nothing to customers, and it cannot change anything in the TMS. See [the two readers](docs/agent.md#the-two-readers).
