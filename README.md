@@ -20,19 +20,19 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track.
 
 ## Feature status
 
-| | Feature | Status |
-| --- | --- | --- |
-| M1 | Discovery note | Done |
-| M2 | TMS client: retries, rate limit, pagination, writes that never happen twice | Done |
-| M3 | Conversation agent in four languages: rules first, an AI model for what they cannot read, one reminder when nobody answers | Done |
-| M4 | Write-back and timeline per parcel | Done |
-| M5 | Ops console: live list with filters, conversations, human takeover, numbers, an alarm when something stops. And a WhatsApp-style page for the customer | Done |
-| M6 | Safety: names, phone numbers and addresses are hidden from the AI and from the logs, no promises about money, STOP for the whole phone number | Done |
-| G1 | Accuracy report and cost per rescue, [both explained here](docs/accuracy.md) and shown in the console | Done |
-| G2 | [Settings per brand](docs/console.md#settings-per-brand): tone, what the agent may change alone, languages | Done |
-| Bonus | [A voice call](docs/console.md#the-agent-can-call) for customers who do not answer. It rings on the customer's web page, not yet on a phone line | Done |
-| Bonus | Pincode check with the TMS, replies in Hindi and Tamil script | Done |
-| | The two test hooks under `/api/eval` | Done |
+| | Feature | Status | See it on the live site |
+| --- | --- | --- | --- |
+| M1 | Discovery note | Done | [docs/discovery.md](docs/discovery.md) |
+| M2 | TMS client: retries, rate limit, pagination, writes that never happen twice | Done | Console, "Health": calls, limits, and the lost replies that we found |
+| M3 | Conversation agent in four languages: rules first, an AI model for what they cannot read, one reminder when nobody answers | Done | "Be the customer" on the start page, no login needed |
+| M4 | Write-back and timeline per parcel | Done | "What happens behind it", beside that chat. In the console, "Full timeline" in every conversation |
+| M5 | Ops console: live list with filters, conversations, human takeover, numbers, an alarm when something stops | Done | Console, "Conversations" and "Numbers". "Take over" in a conversation |
+| M6 | Safety: names, phone numbers and addresses are hidden from the AI and from the logs, no promises about money, STOP for the whole phone number | Done | Ask for a discount, or write STOP. In the console, "What the AI saw" under a message |
+| G1 | Accuracy report and cost per rescue, [both explained here](docs/accuracy.md) | Done | Console, "Accuracy" and "Numbers" |
+| G2 | [Settings per brand](docs/console.md#settings-per-brand): tone, what the agent may change alone, languages | Done | Console, "Brands", with a preview |
+| Bonus | [A voice call](docs/console.md#the-agent-can-call) for customers who do not answer. It rings on the customer's web page, not yet on a phone line | Done | "Let the agent call you", beside the chat |
+| Bonus | Pincode check with the TMS, replies in Hindi and Tamil script | Done | Send an address with 560001: the TMS does not deliver there |
+| | The two test hooks under `/api/eval` | Done | [How to call them](#the-test-hooks) |
 
 ## Run it on your machine
 
@@ -66,7 +66,12 @@ curl -X POST http://localhost:3000/api/eval/conversations/<conversation_id>/mess
 # {"messages":[{"text":"Please check: ..."}]}
 ```
 
-The second one answers only when the write to the TMS is finished. Normally that takes a second. If the TMS gives no clear answer ten times in a row, about 40 seconds, the agent says "not confirmed yet" and goes on in the background. Only when the TMS's rate limit is used up can an answer take longer, up to four minutes, so please allow a long timeout.
+The second one answers only when the write to the TMS is finished. In our last test on the live site, half of the 187 answers came within about 0.1 seconds. Two things can make it longer:
+
+- **The 30 TMS calls of this minute are used up.** Your test uses the same key as our app. A chat needs about five calls, and about two of them are ours. So after six or seven quick chats, the TMS lets both of us wait for the next minute. That is why 8 of the 187 answers took 51 to 59 seconds. Please allow at least 90 seconds, or bring a new key after every few chats.
+- **The TMS gives no clear answer**, ten times in a row. After about 40 seconds the agent says "not confirmed yet" and goes on in the background.
+
+The hook itself gives up after four minutes.
 
 ## Tests
 
@@ -140,6 +145,7 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote 289 chats and 790 short sentences of our own to test the agent without the AI, repaired what went wrong, and added the health page | OpenAI credit is only for the product and for tests that need it, and not for writing test data |
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the voice call: what the agent says, the phone page, the button in the console, tests and documents. Tried it in the browser | The plan with this bonus at the end, after everything that is mandatory |
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Measured the live site while the TMS sandbox was down, and repaired what that showed: ten tries at most, and a fair turn for every waiting change. Made the app find out which of the two sandboxes knows a key. Played customers on the live site, and repaired how an address is read: with a city in it, in pieces, or with one part corrected. Found that the AI's yes could hide such a correction, and stopped that | I pushed the first repair during the outage, and found the new address on the competition page |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Checked every requirement on the live site. Found that a new address was forgotten when the chat went to a person, repaired it, and wrote a test that plays thousands of random chats | That everything is checked against the assignment once more before I submit |
 | 25 and 26 Dec 2026 | OpenAI models, called by scripts of Claude Code | `gpt-6-luna` and `gpt-6.1-terra` listed everyday words, wrote made-up chats to collect more of them, and checked the list for names. It says which words may pass the masking. `gpt-6.2-sol` wrote the messages of the exams. `gpt-6.1-terra` played the customers of whole chats. No customer data was used | |
 
 **Inside the product,** OpenAI's `gpt-6-luna` reads the messages that our own rules cannot. It sees no names, phone numbers or addresses, it writes nothing to customers, and it cannot change anything in the TMS. See [the two readers](docs/agent.md#the-two-readers).
