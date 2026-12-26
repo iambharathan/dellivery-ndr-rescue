@@ -18,6 +18,13 @@ const schema = z.object({
   EVAL_HOOKS_ENABLED: z.stringbool().default(false),
   /** Lets the database's scheduler call /api/cron. Without it, nobody can. */
   CRON_SECRET: z.string().min(20).optional(),
+  /** Reads the messages that our rules cannot. Without it, the rules work alone. */
+  OPENAI_API_KEY: z.string().min(20).optional(),
+  AI_MODEL: z.string().min(1).default("gpt-6-luna"),
+  /** Calls in 24 hours, for everybody together. One costs about 0.00005 dollars. */
+  AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(3_000),
+  /** How long a customer may be silent before the one reminder, and again before a person takes over. */
+  REMIND_AFTER_MINUTES: z.coerce.number().int().min(1).default(120),
 });
 
 export type Env = z.infer<typeof schema>;

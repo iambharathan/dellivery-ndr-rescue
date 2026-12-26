@@ -9,12 +9,14 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Language } from "@/agent/language";
+import type { Answer } from "@/ai/prompt";
 import type { AgentState, ChatStatus } from "@/agent/state";
 import type { WriteIntent } from "@/tms/types";
 
@@ -238,6 +240,8 @@ export const conversations = pgTable(
     /** What the agent remembers, see src/agent/state.ts. */
     state: jsonb("state").$type<AgentState>().notNull(),
     accepted: jsonb("accepted").$type<Accepted>(),
+    /** One reminder, and only one: when we sent it. */
+    remindedAt: at("reminded_at"),
     /** One message at a time. Two quick messages are answered one after the other. */
     leaseToken: uuid("lease_token"),
     leaseUntil: at("lease_until"),
@@ -249,6 +253,8 @@ export const conversations = pgTable(
     // A new chat about a parcel replaces the old one. The database allows only one that is live.
     uniqueIndex("conversations_one_per_shipment").on(t.shipmentId).where(sql`status <> 'superseded'`),
     index("conversations_tenant_updated").on(t.tenantId, t.updatedAt),
+    // The background job looks for silent customers every minute.
+    index("conversations_open").on(t.updatedAt).where(sql`status = 'open'`),
   ],
 ).enableRLS();
 
@@ -267,6 +273,60 @@ export const messages = pgTable(
     at: at("at").notNull().defaultNow(),
   },
   (t) => [index("messages_conversation").on(t.conversationId, t.id)],
+).enableRLS();
+
+/**
+ * Every call to the AI model: what it was shown, what it said and what it cost. The prompt is the masked
+ * one, so this table is also the proof of what has left our server.
+ */
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tenantId: tenantId(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    messageId: bigint("message_id", { mode: "number" })
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    prompt: text("prompt").notNull(),
+    answer: jsonb("answer").$type<Answer>(),
+    /** "answered", or why there is no answer. */
+    outcome: text("outcome").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    cachedTokens: integer("cached_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 9, mode: "number" }),
+    latencyMs: integer("latency_ms").notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("ai_calls_at").on(t.at), index("ai_calls_message").on(t.messageId)],
+).enableRLS();
+
+/** Numbers that said STOP to us. We never write to them again, about this parcel or any other. */
+export const optOuts = pgTable(
+  "opt_outs",
+  {
+    tenantId: tenantId(),
+    /** The last ten digits, see src/lib/phone.ts. */
+    phone: text("phone").notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.phone] })],
+).enableRLS();
+
+/** Wrong passwords. Too many from one place, and that place has to wait. */
+export const loginFailures = pgTable(
+  "login_failures",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    /** A keyed hash of the IP address, not the address itself. */
+    source: text("source").notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("login_failures_source").on(t.source, t.at)],
 ).enableRLS();
 
 /** What the TMS said about a pincode. It is asked again after a day. */
@@ -290,3 +350,4 @@ export type NdrEvent = typeof ndrEvents.$inferSelect;
 export type TmsWrite = typeof tmsWrites.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type AiCall = typeof aiCalls.$inferSelect;
