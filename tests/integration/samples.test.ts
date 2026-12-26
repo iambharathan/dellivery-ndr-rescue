@@ -57,7 +57,7 @@ describe("the 300 sample conversations", () => {
 });
 
 describe("289 conversations that we wrote ourselves", () => {
-  // The first time, before we repaired anything, 96 of 112 and 159 of 177 were right. See docs/accuracy.md.
+  // In the first run 96 of 112 and 159 of 177 were right, see docs/accuracy.md. Since then they are regression tests.
   it.each([
     ["first", 112],
     ["second", 177],

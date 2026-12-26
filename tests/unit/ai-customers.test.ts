@@ -10,7 +10,7 @@ import { PureChat } from "../support/pure-chat";
 
 /**
  * An AI model has played our customers, each with a goal and a manner of its own (evals/ai-customer.ts). Here is what
- * we have learned from the chats that went wrong. The rules must get all of it right without any help.
+ * we have learned from their chats. The rules must get all of it right without any help.
  */
 
 const NO_CASH = { reasonCode: "COD_NOT_READY", courierRemark: "Customer did not have cash" };

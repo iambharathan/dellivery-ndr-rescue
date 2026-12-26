@@ -192,7 +192,6 @@ export const FIRST_SET: ByLanguage = {
 
 /**
  * Written after the rules passed the first set, to see how they do on wording they have never met.
- * The first run is the honest number: see docs/agent.md.
  */
 export const SECOND_SET: ByLanguage = {
   en: [

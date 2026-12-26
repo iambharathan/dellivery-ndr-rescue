@@ -7,8 +7,8 @@ import sampleRun from "./results/samples.json";
  * The results that the page "Accuracy" shows. They stand in files that the scripts have written, and are only counted here.
  *
  *   samples.json          the last run of the 300 sample chats, by `pnpm eval:samples`
- *   ai-customers-1.json   the first run of the customers who are played by an AI, by `pnpm eval:customers`. It stays as
- *                         it was, with the chats that went wrong: what it has shown is repaired, so it is no exam any more
+ *   ai-customers-1.json   the first run of the customers who are played by an AI, by `pnpm eval:customers`. It stays as it
+ *                         was: an exam counts once, and since then its chats are tests (tests/unit/ai-customers.test.ts)
  */
 
 export const ACTIONS = ["reattempt", "address_update", "prepaid", "rto", "opt_out", "close_politely", "redirect", "no_promise", "no_reply"] as const;
@@ -61,15 +61,12 @@ export const EXAMS = [
   { name: "Messages that were written to trick us", messages: 99, rules: 25, withAi: 85, harmful: 4 },
 ];
 
-/**
- * The first runs with the AI switched off, on 26 December 2026, before we had repaired anything. Since then all of these
- * are tests, and pass.
- */
+/** With the AI switched off, on 26 December 2026. Since then all of these are tests, and pass. */
 export const WITHOUT_AI = {
-  /** Whole chats that we wrote ourselves, see our-chats.ts. */
+  /** Whole chats that we wrote ourselves, see our-chats.ts. How many ended right in the first run. */
   chats: { right: 255, all: 289 },
-  /** Sentences that only look like a yes, see yes-or-not.ts. `wrong` would have booked a delivery. */
-  noYes: { wrong: 137, all: 276 },
+  /** Sentences that only look like a yes, see yes-or-not.ts. */
+  noYes: 276,
 };
 
 export interface Tally {

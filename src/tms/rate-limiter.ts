@@ -12,7 +12,7 @@ export interface RateLimiter {
 
 /**
  * The TMS allows 30 calls a minute per key, counted per clock minute (measured, see
- * docs/tms-findings.md). It counts failed calls too, so we count every call we send.
+ * ARCHITECTURE.md). It counts failed calls too, so we count every call we send.
  *
  * Customers come first: background work (reading the feed) may only use part of the allowance, so
  * a customer's confirmation never waits behind a feed sync.

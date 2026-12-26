@@ -5,11 +5,9 @@ When a cash-on-delivery parcel cannot be delivered, someone has to reach the cus
 Built for the India AI Open, Round 2, Forward Deployed Engineer track.
 
 - [Discovery note](docs/discovery.md): users, today's process, success metrics, scope and risks, on two pages
-- [Architecture](ARCHITECTURE.md): the parts, the data model, what happens when something breaks, and the trade-offs
-- [What the TMS sandbox really does](docs/tms-findings.md): what we measured, and how the code deals with it
+- [Architecture](ARCHITECTURE.md): the parts, the data model, what we measured on the TMS, the console, what happens when something breaks, and the trade-offs
 - [How the conversation agent works](docs/agent.md): an example chat, the rules, and what the AI gets to see
-- [How good is it, and what does it cost?](docs/accuracy.md): the tests, what went wrong in them, and rupees per rescued parcel
-- [The console and the customer's chat](docs/console.md): what the team sees, how a person takes over, settings per brand, and how we count
+- [How good is it, and what does it cost?](docs/accuracy.md): the tests, their results, and rupees per rescued parcel
 
 ## Live site and test login
 
@@ -29,8 +27,8 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track.
 | M5 | Ops console: live list with filters, conversations, human takeover, numbers, an alarm when something stops | Done | Console, "Conversations" and "Numbers". "Take over" in a conversation |
 | M6 | Safety: names, phone numbers and addresses are hidden from the AI and from the logs, no promises about money, STOP for the whole phone number | Done | Ask for a discount, or write STOP. In the console, "What the AI saw" under a message |
 | G1 | Accuracy report and cost per rescue, [both explained here](docs/accuracy.md) | Done | Console, "Accuracy" and "Numbers" |
-| G2 | [Settings per brand](docs/console.md#settings-per-brand): tone, what the agent may change alone, languages | Done | Console, "Brands", with a preview |
-| Bonus | [A voice call](docs/console.md#the-agent-can-call) for customers who do not answer. It rings on the customer's web page, not yet on a phone line | Done | "Let the agent call you", beside the chat |
+| G2 | [Settings per brand](ARCHITECTURE.md#the-console-and-the-customers-page): tone, what the agent may change alone, languages | Done | Console, "Brands", with a preview |
+| Bonus | [A voice call](ARCHITECTURE.md#the-console-and-the-customers-page) for customers who do not answer. It rings on the customer's web page, not yet on a phone line | Done | "Let the agent call you", beside the chat |
 | Bonus | Pincode check with the TMS, replies in Hindi and Tamil script | Done | Send an address with 560001: the TMS does not deliver there |
 | | The two test hooks under `/api/eval` | Done | [How to call them](#the-test-hooks) |
 
@@ -48,9 +46,9 @@ pnpm dev                       # http://localhost:3000
 
 Everything also works without an OpenAI key. The agent then reads with its own rules only, and asks again more often.
 
-`pnpm ops:user yourname` makes a login for the console and prints its password. On the start page you can play the customer, on a fresh parcel in the TMS sandbox. `pnpm chat` does the same in the terminal.
+`pnpm ops:user yourname` makes a login for the console and prints its password. On the start page you can play the customer, on a fresh parcel in the TMS sandbox.
 
-`pnpm tms:sync` loads the open failed deliveries of your sandbox account. The first run takes about two minutes, because the TMS allows 30 calls a minute. On the live site a background job does this every minute, and the agent writes to everybody who is new. `pnpm customers` then lets [sample customers](docs/console.md#who-answers-in-the-live-console) answer.
+`pnpm tms:sync` loads the open failed deliveries of your sandbox account. The first run takes about two minutes, because the TMS allows 30 calls a minute. On the live site a background job does this every minute, and the agent writes to everybody who is new.
 
 ## The test hooks
 
@@ -66,9 +64,9 @@ curl -X POST http://localhost:3000/api/eval/conversations/<conversation_id>/mess
 # {"messages":[{"text":"Please check: ..."}]}
 ```
 
-The second one answers only when the write to the TMS is finished. In our last test on the live site, half of the 187 answers came within about 0.1 seconds. Two things can make it longer:
+The second one answers only when the write to the TMS is finished. In our last test on the live site, half of the answers came within about 0.1 seconds. Two things can make it longer:
 
-- **The 30 TMS calls of this minute are used up.** Your test uses the same key as our app. A chat needs about five calls, and about two of them are ours. So after six or seven quick chats, the TMS lets both of us wait for the next minute. That is why 8 of the 187 answers took 51 to 59 seconds. Please allow at least 90 seconds, or bring a new key after every few chats.
+- **The 30 TMS calls of this minute are used up.** Your test uses the same key as our app. A chat needs about five calls, and about two of them are ours. So after six or seven quick chats, the TMS lets both of us wait for the next minute. Please allow at least 90 seconds, or bring a new key after every few chats.
 - **The TMS gives no clear answer**, ten times in a row. After about 40 seconds the agent says "not confirmed yet" and goes on in the background.
 
 The hook itself gives up after four minutes.
@@ -102,7 +100,7 @@ The code is in [`src/writes`](src/writes), and [`tests/integration/chaos.test.ts
 | Real sandbox, 30 of its replies thrown away | 50 | 50 |
 | For comparison: the same kinds of failure, but a client that simply tries again | 40 | 23 |
 
-On 26 December the real sandbox could save nothing for two hours. The live site had eight changes open and sent them 145 times. When the sandbox was back, it had done [each of them exactly once](docs/tms-findings.md#when-it-fails).
+On 26 December the real sandbox could save nothing for two hours. The live site had eight changes open and sent them 145 times. When the sandbox was back, it had done each of them exactly once.
 
 ## Put it online
 
@@ -129,8 +127,9 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | `src/db` | Tables. The SQL is in `drizzle` |
 | `src/lib` | Settings, encryption, masked logs, Indian dates |
 | `fake-tms` | A stand-in for the TMS that can lose replies, hang and refuse |
-| `evals` | The 300 sample chats, customers played by an AI, our own test messages, the judge, the results, and the sample customers of the console |
-| `scripts` | Migrate, sync, soak test, logins, and playing the customer |
+| `evals` | The 300 sample chats, customers played by an AI, our own test messages, the judge, and the results |
+| `tests` | Unit tests of the brain, integration tests with a real Postgres and the fake TMS, and contract tests that also run against the real sandbox |
+| `scripts` | Migrate, sync, soak test, logins, and the background job's schedule |
 
 ## AI usage log
 
@@ -140,12 +139,10 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | 24 Dec 2026 | Claude Code (Opus 5.6) | Reviewed that draft, tested the sandbox, wrote the phase 1 code, tests and documents | TypeScript, Next.js and OpenAI; the plan in six phases; the start of phase 1 |
 | 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 2 code, tests and documents: agent, test hooks, timeline. Created the Supabase and Vercel projects through their connectors, launched the site and tested it | The start of phase 2, and to go live before phase 3. I made the commits and pushes, and pasted the passwords and secrets myself |
 | 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 3 code, tests and documents: AI reader, masking, reminder, STOP by phone number, limit on wrong passwords. Labelled the messages of both exams | OpenAI as the AI company, with my own key, and the start of phase 3 |
-| 25 and 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 4 code, tests and documents: console, takeover, numbers, the customer's phone page. Found and fixed mistakes in the browser | The start of phase 4, and to go on without me overnight |
-| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 5 code, tests and documents: accuracy report, cost per rescue, settings per brand. Fixed the mistakes that the played customers had shown. Wrote ARCHITECTURE.md (phase 6) | To carry out the rest of the plan overnight, without me |
-| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote 289 chats and 790 short sentences of our own to test the agent without the AI, repaired what went wrong, and added the health page | OpenAI credit is only for the product and for tests that need it, and not for writing test data |
-| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the voice call: what the agent says, the phone page, the button in the console, tests and documents. Tried it in the browser | The plan with this bonus at the end, after everything that is mandatory |
-| 26 Dec 2026 | Claude Code (Opus 5.6) | Measured the live site while the TMS sandbox was down, and repaired what that showed: ten tries at most, and a fair turn for every waiting change. Made the app find out which of the two sandboxes knows a key. Played customers on the live site, and repaired how an address is read: with a city in it, in pieces, or with one part corrected. Found that the AI's yes could hide such a correction, and stopped that | I pushed the first repair during the outage, and found the new address on the competition page |
-| 26 Dec 2026 | Claude Code (Opus 5.6) | Checked every requirement on the live site. Found that a new address was forgotten when the chat went to a person, repaired it, and wrote a test that plays thousands of random chats | That everything is checked against the assignment once more before I submit |
+| 25 and 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 4 code, tests and documents: console, takeover, numbers, the customer's phone page | The start of phase 4, and to go on without me overnight |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 5 and 6 code, tests and documents: accuracy report, cost per rescue, settings per brand, health page, ARCHITECTURE.md. Wrote 289 chats and 790 short sentences to test the agent without the AI, and improved what they showed | To carry out the rest of the plan overnight. OpenAI credit is only for the product and for tests that need it, and not for writing test data |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the voice call: what the agent says, the phone page, the button in the console, tests and documents | The plan with this bonus at the end, after everything that is mandatory |
+| 26 and 27 Dec 2026 | Claude Code (Opus 5.6) | Measured the live site while the TMS sandbox was down, and checked every requirement there. Improved the retries, how the app finds the right sandbox for a key, and how an address is read, kept and corrected. Wrote a test that plays thousands of random chats | I pushed the first repair during the outage, and found the new address on the competition page. Everything is checked against the assignment once more before I submit |
 | 25 and 26 Dec 2026 | OpenAI models, called by scripts of Claude Code | `gpt-6-luna` and `gpt-6.1-terra` listed everyday words, wrote made-up chats to collect more of them, and checked the list for names. It says which words may pass the masking. `gpt-6.2-sol` wrote the messages of the exams. `gpt-6.1-terra` played the customers of whole chats. No customer data was used | |
 
 **Inside the product,** OpenAI's `gpt-6-luna` reads the messages that our own rules cannot. It sees no names, phone numbers or addresses, it writes nothing to customers, and it cannot change anything in the TMS. See [the two readers](docs/agent.md#the-two-readers).

@@ -45,7 +45,7 @@ describe("from the model's form to a reading", () => {
     });
   });
 
-  // Both answers are from the live site, 26 December: the model took the state for the city.
+  // Both are real answers of the model, which can take the state for the city.
   it.each([
     [
       "फ्लैट 302, एमजी रोड, बेंगलुरु-560034, कर्नाटक",
@@ -66,7 +66,7 @@ describe("from the model's form to a reading", () => {
     expect(address).toEqual({ line1: "Flat 5, MG Road, Thane", landmark: null, city: null, pincode: null });
   });
 
-  // From the 300 sample chats, 26 December: the model saw "[W1], [N1]", and wrote the [W1] into the street.
+  // The model sees only "[W1], [N1]", and can write the [W1] into the street.
   it("does not take a hidden \"sorry\" for a street", () => {
     const sorry = (message: string) => reading(message, { address: { ...NO_ADDRESS, line1: "[W1]", pincode: "[N1]" } }).address;
     expect(sorry("மன்னிக்கவும், 641012")).toEqual({ line1: null, landmark: null, city: null, pincode: "641012" });
@@ -306,7 +306,7 @@ describe("two readers, one reading", () => {
     };
     const heard = (text: string, says: Answer["says"]) => combine(read(text), reading(text, { says }), readBack);
 
-    // Names and numbers are hidden from it. These five are from the first run with the real AI, 26 December.
+    // Names and numbers are hidden from it, so it can miss a correction. These are real answers of the model.
     it.each<[string, Answer["says"], Partial<AddressParts>]>([
       ["House number should be 6", ["address_ok"], { line1: "6" }],
       ["It's Brigade Road, not MG Road", ["yes"], { line1: "Brigade Road" }],

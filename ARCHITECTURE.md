@@ -7,8 +7,10 @@ A parcel could not be delivered. The app writes to the customer, agrees with the
 - [The parts](#the-parts)
 - [One customer message, from start to end](#one-customer-message-from-start-to-end)
 - [One change in the TMS](#one-change-in-the-tms)
+- [What the TMS really does](#what-the-tms-really-does)
 - [The data model](#the-data-model)
 - [The job that runs every minute](#the-job-that-runs-every-minute)
+- [The console and the customer's page](#the-console-and-the-customers-page)
 - [When something breaks](#when-something-breaks)
 - [Security and privacy](#security-and-privacy)
 - [Trade-offs](#trade-offs)
@@ -152,6 +154,27 @@ stateDiagram-v2
 
 [A chaos test](tests/integration/chaos.test.ts) plays disasters at random: lost replies, silence, rate limits, dying servers, double confirmations. 1,200 parcels, 1,200 booked exactly once. A client that only tries again gets 23 of 40 right.
 
+**It has also happened for real.** On 26 December 2026 the sandbox could save nothing for two hours. The live site had eight changes open and sent them 145 times. When the sandbox was back, it had done each of them exactly once, without any help from us.
+
+## What the TMS really does
+
+Its page of documentation is short, so we measured. The points marked ✔ are also tests in [`tests/contract`](tests/contract/tms-contract.test.ts): `pnpm test` runs them against our fake TMS, and `pnpm test:live` runs the same ones against the real sandbox. If the sandbox changes, we see where.
+
+| What we saw | What we do |
+| --- | --- |
+| ✔ The same `Idempotency-Key` again: done once, and the first reply comes back | Every write has a key. The client cannot send one without it |
+| ✔ An old key with different content: 200 OK, the first result again, and nothing changes | The key contains a fingerprint of the content. We also check that the reply shows what we asked for |
+| ✔ A key that was used for another parcel: the TMS answers for the first parcel and does nothing | The key starts with the AWB and the action |
+| About 8% of reads give a 500, and now and then a reply never comes | Reads are tried again with growing pauses. After a write without a reply we look at the parcel first |
+| 30 calls per clock minute, failed ones included. `Retry-After` can be 57 seconds | We count every call, in the database, for all servers together. One call may take 90 seconds, so it can sit out a full minute |
+| ✔ At most 50 parcels on a page. A solved one leaves the list, and all behind it move up | We read from the last page to the first. A parcel may be seen twice, which is harmless, but never missed |
+| ✔ A Sunday, or a date more than three days ahead, is refused | The agent offers only dates that the TMS accepts, and says why another one is not possible |
+| ✔ A new address or a switch to prepaid books nothing | The agent agrees on a slot as well. Only then does a parcel count as rescued |
+| ✔ Some real pincodes are not served, such as 560001 | The agent asks the TMS before it confirms an address, and remembers the answer for a day |
+| ✔ Opt-out is for one parcel, and stops every later change to it | We also remember the phone number. Changes go out in the order they were agreed, so an opt-out never overtakes a booking |
+| All new test parcels share one phone number | In a test run, STOP covers only its own parcel. Otherwise one customer who says STOP would silence every other test |
+| There are two sandboxes, and each knows only its own keys | The first time we see a key we ask one after the other, and save which one knows it |
+
 ## The data model
 
 ```mermaid
@@ -217,7 +240,7 @@ erDiagram
 
 Five small tables are not in the picture: `feed_state` (how far we have read the feed), `tms_rate_windows` (calls in this minute), `pincodes` (what the TMS said, for a day), `job_runs` (when the background job ran) and `login_failures`. All tables with comments: [`src/db/schema.ts`](src/db/schema.ts).
 
-**A tenant is one TMS key.** Every row belongs to one. There are [two sandboxes](docs/tms-findings.md#only-in-the-sandbox), and a key works in only one of them. The first time we see a key we ask both, and save the answer with the tenant. A tester's run can never touch another tester's data, or ours. Only our own key is read every minute. Keys that testers bring are never polled.
+**A tenant is one TMS key.** Every row belongs to one, so a tester's run can never touch another tester's data, or ours. Only our own key is read every minute. Keys that testers bring are never polled.
 
 **The database itself keeps these promises,** even if our code has a mistake:
 
@@ -246,20 +269,48 @@ The scheduler in the database calls `POST /api/cron/sweep` with a secret. [The j
 
 It may be called twice at the same time, or not at all for a while. Every chat and every change belongs to one server at a time, and what is not done now is due again in the next minute. At the end it leaves a line in `job_runs`. If no new line comes, the console raises the alarm.
 
+## The console and the customer's page
+
+**A person takes over.** Either the agent writes or a person does, never both.
+
+- The agent finishes the answer it has begun, and then it is silent. Its open question no longer counts, so a "yes" now answers the person.
+- It goes on reading. It shows what the customer wants, suggests an answer in their language, and fills the day or the address into the forms. STOP works as always.
+- What a person changes takes the same road as a customer's yes: saved first, sent with a key, checked in the TMS. A double click books once. The booking form says where the courier will go.
+- If a message sounds like a discount or a refund, the console asks before it sends it.
+- Nobody is forgotten. After an hour without a word from the person, the chat goes back to the agent, or to "Needs a person" if the customer is waiting for an answer.
+
+**Settings per brand.** The tone (friendly, formal, casual), what the agent may do without a person (correct an address, switch to online payment, book a return), and the languages it writes. No brand can switch off STOP or a new slot. There is no free text, because a free text could promise money. Test runs over the hooks always use the standard settings, so nobody can break a test from the console.
+
+**A voice call for those who do not answer.** The desk can let the agent call, once per chat, between 9 and 21 o'clock. It rings on the customer's page, says who it is, asks its question and names the keys that answer it. It is the same chat, read aloud: a key sends the words of a button as an ordinary message, so a call can do nothing that the chat cannot. One key is always STOP. The voice comes from the customer's own device, so no name or address goes to another company.
+
+**The customer's page** looks like WhatsApp. The link is the login: it carries the parcel and our signature, so nobody can turn it into the link of another parcel. Under a question there are answers to tap, which send ordinary messages.
+
+**How we count.** The numbers come from what the TMS has confirmed, not from what a chat says about itself.
+
+| Number | Definition |
+| --- | --- |
+| Contacted | Failed deliveries whose customer got a message from us |
+| Resolved | The TMS has confirmed a new delivery slot or a return, because of this chat |
+| Rescued % | The TMS has confirmed a new delivery slot, as a share of everybody contacted. A new address or online payment alone does not count, because nobody would come |
+| Time to resolve | Median, from the failed attempt to the confirmation by the TMS. For test runs, from our first message, because testers pick old failures |
+| Cost per rescue | Everything we have sent and everything the AI has read, divided by the rescued parcels. See [what a rescue costs](docs/accuracy.md#what-a-rescue-costs) |
+
+**Is everything running?** A red line stands on every page of the console when the background job has stopped, when the TMS does not answer or saves nothing, when it no longer accepts our key, or when a change has waited for 30 minutes. The page "Health" has the details.
+
 ## When something breaks
 
 | What | What happens then |
 | --- | --- |
-| The TMS answers 500, or not at all | Try again with growing pauses, ten times. Then we look at the parcel once more, and the customer reads "not confirmed yet". The job goes on, and writes again when it knows. After six hours a person looks. [This has really happened](docs/tms-findings.md#when-it-fails): eight changes, sent 145 times in two hours, and each one done once |
+| The TMS answers 500, or not at all | Try again with growing pauses, ten times. Then we look at the parcel once more, and the customer reads "not confirmed yet". The job goes on, and writes again when it knows. After six hours a person looks |
 | The TMS did it, but the reply is lost | We find the change on the parcel and confirm it |
 | The TMS says no | Changes that were waiting behind it stop as well. After a failed address fix, a booking would send the courier to the wrong door. The customer gets a new question |
 | The 30 calls of this minute are used up | We wait for the next minute. Background work may use only 20 of them, so a customer comes first |
-| A customer has moved, and the new address is not saved yet | It stays with the chat, also while a person has it, and no delivery is booked to the old one. [3,000 random chats](tests/unit/random-chats.test.ts) check this on every change. [How we found out](docs/accuracy.md#a-new-address-that-was-forgotten) that it was needed |
-| The AI misreads a message | It can only tick boxes, and the customer reads every change before it is made. Where a wrong yes would do harm, its yes alone does not count: for a return, and for an address when our rules have heard something against it. [We test this](docs/accuracy.md#when-the-ai-says-yes-too-easily) with an AI that is wrong every time |
+| A customer has moved, and the new address is not saved yet | It stays with the chat, also while a person has it, and no delivery is booked to the old one unless they ask for that. [3,000 random chats](tests/unit/random-chats.test.ts) check this on every change |
+| The AI misreads a message | It can only tick boxes, and the customer reads every change before it is made. Where a wrong yes would do harm, its yes alone does not count: for a return, and for an address when our rules have heard something against it. [We test this](tests/unit/address-pieces.test.ts) with an AI that says yes to everything |
 | The AI is down, unsure, or has no credit | The rules go on alone and ask again more often. After a failure we leave the AI alone for 30 seconds, without credit for five minutes |
 | Our server dies in the middle | What it had for itself is free again after a while, and the job continues |
 | The customer has no connection | The phone shows "not sent". A tap sends the same message with the same id again |
-| The scheduler stands still | Whoever writes to us still gets answers. But nobody new is contacted, and nobody is reminded. After five minutes every page of the console [says so](docs/console.md#is-everything-running), and `/api/health` answers with 503. When it runs again, it goes on where it stopped |
+| The scheduler stands still | Whoever writes to us still gets answers. But nobody new is contacted, and nobody is reminded. After five minutes every page of the console says so, and `/api/health` answers with 503. When it runs again, it goes on where it stopped |
 | The database is down | Nothing works, but nothing is half done. `/api/health` answers with 503 |
 
 ## Security and privacy
@@ -282,7 +333,7 @@ It may be called twice at the same time, or not at all for a while. Every chat a
 | --- | --- | --- | --- |
 | An AI that fills in a form | An AI agent that calls tools by itself | A wrong tool call is a courier at the wrong door. With a form, our code can check everything before it happens, and we can test every rule | Every new kind of wish needs new code |
 | A web page that looks like WhatsApp | Real WhatsApp | Meta has to approve every template first. That does not fit into five days | Nobody gets a message on their phone yet. The agent does not know which channel it speaks through, so this can be changed |
-| [A call](docs/console.md#the-agent-can-call) that rings on the customer's web page, answered with keys | A phone line, and an AI that listens | A phone line needs a contract with a phone company. And a word that is heard wrongly is a wrong delivery | It rings only while the page is open. A phone company would take the place of the page and nothing else |
+| A call that rings on the customer's web page, answered with keys | A phone line, and an AI that listens | A phone line needs a contract with a phone company. And a word that is heard wrongly is a wrong delivery | It rings only while the page is open. A phone company would take the place of the page and nothing else |
 | Fixed texts | Replies written by the AI | A brand has already paid for a promise that somebody made. And a "yes" only counts if we know exactly what the customer has read | It sounds less natural. A new language needs new texts and new word lists |
 | Rules first, then the AI | The AI for every message | Free, instant, the same every time. STOP must not depend on another company. When the AI is down, the agent still works | Two readers to look after, and lists of words that grow |
 | One app and one database | A queue, workers, a cache | Fewer parts that can fail. The yes and its change fit into one transaction, which two systems cannot do | Background work moves in steps of one minute. If the database is down, everything is |

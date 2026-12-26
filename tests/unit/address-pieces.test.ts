@@ -25,7 +25,7 @@ const addressChat = (courierRemark: string, language: Language) => new PureChat(
 
 // --- The address in pieces ------------------------------------------------------------------------
 
-/** What they write first, what they answer when we ask for the rest, and what we read back. How the first run went: docs/accuracy.md. */
+/** What they write first, what they answer when we ask for the rest, and what we read back. */
 const PIECES: [courier: string, Language, first: string, Answers, Address][] = [
   ["Address not found", "en", "My house is on Church Street", { number: "it's 21", landmark: "Opposite the post office", pincode: "560038" }, ["21, Church Street", "the post office", "Bengaluru 560038"]],
   ["Address not found", "en", "flat 12", { street: "Palm Grove Heights, 5th Main", landmark: "behind the metro station", pincode: "it is 560038" }, ["flat 12, Palm Grove Heights, 5th Main", "the metro station", "Bengaluru 560038"]],

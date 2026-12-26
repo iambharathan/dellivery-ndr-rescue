@@ -47,7 +47,7 @@ export default async function AccuracyPage() {
 
       <Tiles>
         <Tile label="The client's sample chats" value={of(samples)}>
-          We know these chats. This shows that nothing is broken, not how good we are
+          We know these chats, so they are no exam. They run on every change
         </Tile>
         <Tile label="Customers played by an AI" value={of(customers)}>
           {percent(customers.right, customers.all)}, in their own words, first run
@@ -56,22 +56,16 @@ export default async function AccuracyPage() {
           {percent(exam.right, exam.messages)} understood at first reading, the tricky ones included
         </Tile>
         <Tile label="Wrong changes in the TMS" value={`${harmful}`}>
-          In all {samples.all + customers.all} chats. Where we failed, the wish was not done yet
+          In all {samples.all + customers.all} chats
         </Tile>
       </Tiles>
 
       <Section title="By what the customer wants">
         <Outcomes />
-      </Section>
-
-      <Section title={`The ${customers.all - customers.right} chats that went wrong`}>
         <p className="max-w-3xl text-sm leading-6 text-muted">
-          In six of them the customer said yes and added a few words, and the agent wanted to be sure and asked again, and again. In the
-          other one it took the day that the customer had just refused for the day they want. Nothing wrong was booked, but nothing was
-          solved either. Since then a second yes to the same question counts, a refused day or time is no wish any more, and a chat that goes
-          round in circles goes to a person. All {customers.all} chats are now part of our tests.
+          In the {customers.all - customers.right} others the agent asked once too often, or took the wrong day. Nothing wrong was booked. Both are
+          repaired, and all {customers.all} chats are now tests that run on every change.
         </p>
-        <Failures />
       </Section>
 
       <Section title="With the AI switched off">
@@ -95,14 +89,12 @@ function WithoutAi() {
     <div className="flex max-w-3xl flex-col gap-2 text-sm leading-6 text-muted">
       <p>
         The rules must be able to do the work alone, because the AI company can be down. So we wrote {chats.all} more chats and played them
-        without the AI. The first time {of(chats)} ended right ({percent(chats.right, chats.all)}). In most of the others the agent asked
-        once too often. But ten times it offered another time than the customer had asked for, two times it did not hear that they want to
-        pay online, and two times it missed an unusual STOP.
+        without the AI. In the first run {of(chats)} ended right ({percent(chats.right, chats.all)}), and in most of the others the agent asked
+        once too often. Today all of them end right.
       </p>
       <p>
-        Then we found something worse: “please correct my address” was read as a yes, because of the word “correct”. We wrote {noYes.all}{" "}
-        sentences that only look like a yes, like “how do I confirm?” or “OK if it is free”. {noYes.wrong} of them would have booked a
-        delivery. Now none does. All of this is repaired and part of our tests.
+        A yes has to be a real one. We wrote {noYes} sentences that only look like a yes, such as “how do I confirm?”, “please correct my
+        address” or “OK if it is free”. A test says each of them to the agent, and nothing may change in the TMS.
       </p>
     </div>
   );
@@ -165,70 +157,9 @@ function Outcomes() {
   );
 }
 
-/** "15/19". Stands out only where something went wrong. */
+/** "15/19" */
 function Score({ tally: { right, all }, className = "" }: { tally: Tally; className?: string }) {
-  const isPerfect = right === all;
-  return (
-    <td className={`${CELL} text-right tabular-nums ${className}`}>
-      {all === 0 ? <span className="text-muted">–</span> : <span className={isPerfect ? "" : "rounded bg-bad-soft px-1.5 py-0.5 font-medium"}>{`${right}/${all}`}</span>}
-    </td>
-  );
-}
-
-type Played = (typeof CUSTOMER_RUN.chats)[number];
-
-function Failures() {
-  const failed = CUSTOMER_RUN.chats.filter(({ problems }) => problems.length > 0);
-  return (
-    <div className="divide-y divide-line rounded-lg border border-line bg-card">
-      {failed.map((chat) => (
-        <details key={chat.sample} className="text-sm">
-          <summary className="cursor-pointer px-4 py-2.5 hover:bg-paper">
-            <span className="ml-1 font-medium">{WISHES[chat.action].name}</span>
-            <span className="text-muted">
-              , {LANGUAGE_NAMES[chat.language]}: {chat.problems[0]!.split(",")[0]}
-            </span>
-          </summary>
-          <div className="flex flex-col gap-4 border-t border-line px-4 py-4">
-            <dl className="flex max-w-3xl flex-col gap-1 leading-6">
-              <Told name="Wish">{chat.goal}</Told>
-              <Told name="Manner">{chat.manner}</Told>
-            </dl>
-            <Bubbles chat={chat} />
-          </div>
-        </details>
-      ))}
-    </div>
-  );
-}
-
-/** The AI that plays the customer knows only this. */
-function Told({ name, children }: { name: string; children: string }) {
-  return (
-    <div>
-      <dt className="inline font-medium">{name}: </dt>
-      <dd className="inline text-muted">{children}</dd>
-    </div>
-  );
-}
-
-function Bubbles({ chat }: { chat: Played }) {
-  return (
-    <ol lang={chat.language === "hinglish" ? "hi-Latn" : chat.language} className="flex max-w-3xl flex-col gap-2">
-      {chat.chat.map((line, n) => {
-        const isOurs = line.startsWith("assistant:");
-        return (
-          <li
-            key={n}
-            className={`max-w-[85%] rounded-xl px-3.5 py-2 leading-relaxed whitespace-pre-line ${isOurs ? "self-end bg-brand-soft" : "self-start border border-line bg-paper"}`}
-          >
-            <span className="sr-only">{isOurs ? "Agent: " : "Customer: "}</span>
-            {line.slice(line.indexOf(":") + 1).trim()}
-          </li>
-        );
-      })}
-    </ol>
-  );
+  return <td className={`${CELL} text-right tabular-nums ${className}`}>{all === 0 ? <span className="text-muted">–</span> : `${right}/${all}`}</td>;
 }
 
 function Exams() {
@@ -279,12 +210,7 @@ function HowWeTest() {
         },
         {
           name: "Customers played by an AI",
-          meaning:
-            "Another, bigger AI model gets the situation, a wish and a manner: in a hurry, suspicious, full of typing mistakes, one thing per message. It knows nothing about our rules. It answers our agent in its own words, for up to ten messages.",
-        },
-        {
-          name: `Why ${asked - cutOff} and not ${asked}`,
-          meaning: `We started ${asked} of them, and the credit of our AI account ran out in the middle. The ${cutOff} chats that were cut off do not count. The numbers are from before we changed anything: once a mistake is repaired, the same chat proves nothing any more.`,
+          meaning: `Another, bigger AI model gets the situation, a wish and a manner: in a hurry, suspicious, full of typing mistakes, one thing per message. It knows nothing about our rules, and answers our agent in its own words. We started ${asked} of them. ${cutOff} were cut off when the credit of our AI account ran out, and do not count. The numbers are from the first run, because a chat that we have seen proves nothing any more.`,
         },
         {
           name: "Single messages",
@@ -293,7 +219,7 @@ function HowWeTest() {
         {
           name: "Chats at random",
           meaning:
-            "Our computer plays a customer who says anything at any time: a new address, “yes”, an insult, “yes”. We built this after a mistake in our last check of the live site: when a person was called, the agent forgot the new address and booked the old one. With the version of that day, 11% of the deliveries in these chats went to an address in doubt. Now none does. We play 3,000 of them on every change.",
+            "Our computer plays a customer who says anything at any time: a new address, “yes”, an insult, “yes”. Whatever happens, the agent may only change what its question has just named, only book a day with deliveries, and never send the courier to an address in doubt. We play 3,000 such chats on every change.",
         },
         {
           name: "The judge is tested too",

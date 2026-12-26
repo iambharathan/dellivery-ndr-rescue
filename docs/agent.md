@@ -16,7 +16,7 @@ agent     Ek baar check kar lijiye:
           📍 Address: 108, Civil Lines, Pune 411021
           Kya ye sahi hai? Pakka karne ke liye HAAN likhiye.
 customer  haan                                                              → TMS: new address
-agent     Dhanyavaad, aapka naya address save ho gaya hai.
+agent     Dhanyavaad, aapka address save ho gaya hai.
           Kya hum kal (Sat 26 Dec) subah delivery kar dein? HAAN likhiye, ya apna din aur time bataiye.
 customer  shaam ko bhejna
 agent     Ek baar check kar lijiye:
@@ -58,7 +58,7 @@ Reading and deciding (`src/agent`) use no database, no network and no clock of t
 
 The text of a question is written from the same data that a "yes" will send. What the customer reads and what gets booked cannot differ. And half a yes is no yes: "yes, but in the evening", a yes with another date, or a yes next to a single word that nobody understood makes the agent ask again. Whoever then says yes a second time means it, and that counts, unless it contradicts the offer.
 
-A yes-word alone is no yes either. "How do I confirm?" asks, "I will confirm" means later, and "please correct my address" is the opposite. [276 such sentences](accuracy.md#with-the-ai-switched-off) are tested on every change, and none may change anything in the TMS.
+A yes-word alone is no yes either. "How do I confirm?" asks, "I will confirm" means later, and "please correct my address" is the opposite. [276 such sentences](../tests/unit/no-wrong-yes.test.ts) are tested on every change, and none may change anything in the TMS.
 
 ## The two readers
 
@@ -71,7 +71,7 @@ The AI model (OpenAI `gpt-6-luna`) reads the rest. How far do we trust it?
 | STOP | Counts as soon as the rules hear it. The AI is not even asked, so nothing can overrule it |
 | Sending a parcel back | Cannot be undone. Both readers must have heard it, and no word may have been hidden from the AI. Otherwise the agent asks again |
 | Every other change | Is read back to the customer first, with the exact date or address |
-| "Yes" to an address that we have read back | Not enough alone. Names and numbers are hidden from the AI, so it can hear a yes in "It's Brigade Road, not MG Road". What the rules have heard against the address stays, and the agent asks again when a number or a place word is left that nobody has read. [Why](accuracy.md#when-the-ai-says-yes-too-easily) |
+| "Yes" to an address that we have read back | Not enough alone. Names and numbers are hidden from the AI, so it can hear a yes in "It's Brigade Road, not MG Road". What the rules have heard against the address stays, and the agent asks again when a number or a place word is left that nobody has read. [We test this](../tests/unit/address-pieces.test.ts) with an AI that says yes to everything |
 | "I am not sure" | The model may say so. Then the rules go on alone |
 | No answer, an error, no credit left | The rules go on alone. It gets six seconds and one more try, and after a failure we leave it alone for a while |
 | The bill | At most 3,000 calls a day, for everybody together, because the site is public |
@@ -118,7 +118,7 @@ The first rule that fits decides. Its name is also shown on the parcel's timelin
 19. small talk
 20. not understood
 
-Two checks come after every rule. **Does the brand allow it?** A brand can keep address changes, online payment or returns for a person, see [settings per brand](console.md#settings-per-brand). What it does not allow is never sent, even if the customer has just said yes to it. **Are we going round in circles?** When the agent has repeated the same question four times without any progress, a person takes over.
+Two checks come after every rule. **Does the brand allow it?** A brand can keep address changes, online payment or returns for a person, see [the console](../ARCHITECTURE.md#the-console-and-the-customers-page). What it does not allow is never sent, even if the customer has just said yes to it. **Are we going round in circles?** When the agent has repeated the same question four times without any progress, a person takes over.
 
 ## The first message
 
@@ -141,6 +141,7 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | Only the address or the payment was fixed | Agrees on a slot as well. The TMS books nothing by itself |
 | A Sunday, a time that is over, more than three days ahead | Says why not, and offers the nearest slot that works |
 | A pincode with five digits, or one that Dellivery does not serve | Says so and asks again. It checks with the TMS before reading the address back. If the customer insists, a person takes over |
+| "Then deliver to the old address" | Forgets the new address and shows the old one again, together with a day. One yes confirms both. If the new one is in the TMS already, it is changed back |
 | "Not in the morning, tomorrow evening please" | The refused time is no wish. It can never be booked, even if the AI reads it as one |
 | "Not tomorrow", and two messages later "in the evening" | Remembers it: offers Monday evening. A refused time comes back only when the customer names it, or when no other is left |
 | "The address is right, but I will not be home then" | Keeps the address and asks for another day |
@@ -149,7 +150,7 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | "The landmark is wrong" | Asks only for the landmark, and keeps the rest. When the street or two parts are wrong, it asks for the whole address |
 | "Sorry, my mistake, 560034" | Takes the pincode. The words beside it never end up in the street |
 | A street in another city | Needs its own pincode, and its own landmark. The city always follows the pincode, so the two can never contradict each other |
-| "I have moved", and then they ask for a person, get angry, or talk about the payment | Keeps the new address until the TMS has it. Until then it books nothing to the old one. [Why](accuracy.md#a-new-address-that-was-forgotten) |
+| "I have moved", and then they ask for a person, get angry, or talk about the payment | Keeps the new address until the TMS has it. Until then it books nothing to the old one. [3,000 random chats](../tests/unit/random-chats.test.ts) check this on every change |
 | "There is no landmark here" | Goes on without one, and does not ask for it again |
 | "I will ask my mother and tell you" | "Take your time". The question stays open |
 | Wants a discount or a refund | Says that it cannot give one, then goes back to the delivery |
@@ -158,42 +159,35 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | "I never ordered this" | Offers the return, and books it after a yes |
 | "Don't send it back!" | Is a wish to keep the parcel, although "send it back" is in it |
 | Changes their mind after booking | Reads the new wish back. After a yes, it replaces the old slot |
-| Says the parcel has already come, complains about the courier, or asks for a person | Hands over to a person, see [taking over](console.md#taking-over) |
+| Says the parcel has already come, complains about the courier, or asks for a person | Hands over to a person, see [the console](../ARCHITECTURE.md#the-console-and-the-customers-page) |
 | A stranger has this phone number now | Says sorry and nothing more about the customer or the parcel. A person takes over |
 | Writes Telugu, Bengali or another script | Says which languages work, and hands over to a person |
 | Three messages in a row that it does not understand | Hands over to a person |
 | The TMS gives no answer in time | Says "not confirmed yet", keeps trying in the background, and writes again when it knows |
 | "Yes" twice, or a message while an earlier one is still being answered | One after the other, so nothing is booked twice |
 
-**Answers to tap.** On the customer's page there are buttons under a question, see [the customer's side](console.md#the-customers-side). They send ordinary messages, so there is only one way into the agent.
+**Answers to tap.** On the customer's page there are buttons under a question. They send ordinary messages, so there is only one way into the agent.
 
-**Nobody answers.** After two hours the agent asks once more, only between 9 and 21 o'clock, and only if the TMS says that the parcel is still waiting. After two more hours a person takes over, who can [let the agent call](console.md#the-agent-can-call). Two hours is our own choice, and a setting.
+**Nobody answers.** After two hours the agent asks once more, only between 9 and 21 o'clock, and only if the TMS says that the parcel is still waiting. After two more hours a person takes over, who can let the agent call. Two hours is our own choice, and a setting.
 
 **STOP.** The agent tells the TMS, confirms once, and never writes again. The TMS closes only that one parcel, but the customer means us. So we also remember the phone number: all chats with it end, and later parcels do not start a new one. In test runs STOP covers only its own parcel, because all test parcels of the sandbox share one phone number.
 
 ## How well does it work?
 
-| | First result |
+| | First run |
 | --- | --- |
 | The client's 300 sample chats, judged by what the TMS shows | 300 of 300 |
 | 169 whole chats with customers who are played by a second AI, each with their own wish and manner | 162 (96%) |
-| 451 single messages that it had never seen, a quarter of them written to trick it | 411 (91%) |
 | A change in the TMS that nobody wanted, in all these chats | 0 |
-| 289 chats of our own, with the AI switched off | 255 (88%), and [12 wrong bookings](accuracy.md#with-the-ai-switched-off) |
+| 451 single messages that it had never seen, a quarter of them written to trick it | 411 (91%) |
+| 289 chats of our own, with the AI switched off | 255 (88%) |
 
-How we test, what went wrong and what a rescue costs: [How good is it, and what does it cost?](accuracy.md)
+How we test and what a rescue costs: [How good is it, and what does it cost?](accuracy.md)
 
-## What is still weak
+## Known limits
 
-- Long addresses in one sentence without commas are sometimes split in the wrong place. The customer sees the result and can correct it.
-- Very roundabout sentences about messages, see [the mistakes that would have done harm](accuracy.md#single-messages-that-it-had-never-seen). When in doubt between a complaint and a STOP, silence is the safer mistake, but it loses a delivery.
+- Long addresses in one sentence without commas are sometimes split in the wrong place. The customer sees the result before anything is saved, and can correct it.
+- A STOP in very roundabout words can be missed, and a complaint about our messages can be taken for a STOP. In doubt the agent is silent, because that is the safer mistake.
 - "Tell him to call me first" is understood, but not passed on to the courier yet.
-- "Any day after Monday" is read as the day after tomorrow. The customer sees the date before anything is booked.
 
-## Try it
-
-```bash
-pnpm chat --reason ADDRESS_ISSUE --language ta --name Kavya
-```
-
-You play the customer, on a fresh parcel in the TMS sandbox. The app must be running (`pnpm dev`). How to repeat our tests is at the end of [the accuracy report](accuracy.md#run-it-yourself).
+To try it, open the [start page of the live site](https://dellivery-rescue.vercel.app) and be the customer.

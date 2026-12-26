@@ -7,7 +7,7 @@ import type { LabelledMessage } from "./practice-messages";
  * An exam counts once. For each one we first froze the word lists, the prompt and the masking. Only then a
  * bigger model (gpt-6.2-sol) wrote the messages: it got a list of situations, and nothing about our rules.
  * Claude Code labelled them one by one, and then the agent read them for the first time. That result stands in
- * docs/agent.md. Afterwards we repaired what the exam had shown, so every later run is better than the truth:
+ * docs/accuracy.md. Afterwards we improved what the exam had shown, so every later run is better than the truth:
  * it only tells whether something got worse.
  *
  * Without `asked`, a message answers our offer of a day and a time. All names and addresses are made up.

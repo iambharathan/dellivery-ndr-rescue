@@ -8,7 +8,7 @@ import { FaultPlan } from "./faults";
  * A stand-in for the TMS sandbox that can fail on command.
  *
  * The real sandbox loses replies too rarely to test against, and the evaluators say theirs does it
- * often. This one copies the behaviour we measured on 24 December 2026 (docs/tms-findings.md). The
+ * often. This one copies the behaviour we measured on 24 December 2026 (ARCHITECTURE.md). The
  * tests in tests/contract run against both, so the copy cannot quietly drift from the original.
  */
 

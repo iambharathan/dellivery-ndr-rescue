@@ -4,7 +4,7 @@ import { read } from "@/agent/read";
 import { mask } from "@/ai/mask";
 import { toReading } from "@/ai/prompt";
 
-/** Mistakes that the first run of the exam has shown (see evals/exam-messages.ts), and others of the same kind. */
+/** What the first run of the exam has taught us (see evals/exam-messages.ts), and more of the same kind. */
 
 const says = (text: string) => read(text).says;
 

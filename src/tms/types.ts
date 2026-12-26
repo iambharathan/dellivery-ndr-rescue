@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * What the TMS sends and accepts, checked against the live sandbox (docs/tms-findings.md).
+ * What the TMS sends and accepts, checked against the live sandbox (see ARCHITECTURE.md).
  * Replies are parsed, never trusted: an unexpected shape is an error here, not a crash later.
  */
 
