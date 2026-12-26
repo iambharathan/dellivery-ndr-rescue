@@ -1,10 +1,16 @@
 "use server";
 
+import { ipAddress } from "@vercel/functions";
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { opsUsers } from "@/db/schema";
+import { sign } from "@/lib/crypto";
+import { env } from "@/lib/env";
+import { log } from "@/lib/log";
+import { countLoginTry, WAIT_MINUTES } from "@/ops/login-limit";
 import { checkPassword } from "@/ops/password";
 import { endSession, startSession } from "@/ops/session";
 
@@ -24,12 +30,23 @@ export async function signIn(_: Refused | null, form: FormData): Promise<Refused
   if (!input.success) return { error: "Please enter a username and a password.", username: "" };
   const { username, password } = input.data;
 
+  const thisTry = await countLoginTry(db(), await visitor());
+  if (!thisTry) {
+    log.warn("login.too_many_tries");
+    return { error: `Too many wrong passwords. Please wait ${WAIT_MINUTES} minutes.`, username };
+  }
   const user = await db().query.opsUsers.findFirst({ where: eq(opsUsers.username, username) });
   const isRight = await checkPassword(password, user?.passwordHash);
   if (!user || !isRight) return { error: "This username and password do not match.", username };
 
+  await thisTry.wasRight();
   await startSession(user.id);
   redirect("/shipments");
+}
+
+/** Tells visitors apart without keeping their IP address. Vercel sets it, so it cannot be made up. */
+async function visitor(): Promise<string> {
+  return sign(ipAddress(await headers()) ?? "local", "login-visitor", env().APP_ENCRYPTION_KEY);
 }
 
 export async function signOut(): Promise<void> {

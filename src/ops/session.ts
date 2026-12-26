@@ -1,4 +1,3 @@
-import { createHmac, hkdfSync } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -6,7 +5,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { opsUsers } from "@/db/schema";
-import { sameSecret } from "@/lib/crypto";
+import { sameSecret, sign } from "@/lib/crypto";
 import { env } from "@/lib/env";
 
 /**
@@ -16,26 +15,21 @@ import { env } from "@/lib/env";
 
 const COOKIE = "ndr_session";
 const HOURS = 12;
+const PURPOSE = "ops-session";
 
 const ticket = z.object({ user: z.uuid(), until: z.number() });
 
 export function seal(user: string, until: Date, secret: string): string {
   const body = Buffer.from(JSON.stringify({ user, until: until.getTime() })).toString("base64url");
-  return `${body}.${sign(body, secret)}`;
+  return `${body}.${sign(body, PURPOSE, secret)}`;
 }
 
 /** The user's id, or null when the cookie is missing, changed or too old. */
 export function unseal(sealed: string | undefined, now: Date, secret: string): string | null {
   const [body = "", signature = ""] = (sealed ?? "").split(".");
-  if (!body || !sameSecret(signature, sign(body, secret))) return null;
+  if (!body || !sameSecret(signature, sign(body, PURPOSE, secret))) return null;
   const { user, until } = ticket.parse(JSON.parse(Buffer.from(body, "base64url").toString("utf8")));
   return until > now.getTime() ? user : null;
-}
-
-/** Its own key, made from the app's one secret, so a signature can never be mistaken for anything else. */
-function sign(body: string, secret: string): string {
-  const key = Buffer.from(hkdfSync("sha256", Buffer.from(secret, "base64"), "", "ops-session", 32));
-  return createHmac("sha256", key).update(body).digest("base64url");
 }
 
 export async function startSession(userId: string): Promise<void> {

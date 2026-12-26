@@ -1,4 +1,12 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 /**
  * Evaluators and brands send us their TMS key once, and later messages need it again.
@@ -7,6 +15,15 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 
 export function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+/**
+ * A signature that nobody else can make. Every purpose has its own key, made from the app's one secret,
+ * so a signature for one thing can never be used for another.
+ */
+export function sign(text: string, purpose: string, secretBase64: string): string {
+  const key = Buffer.from(hkdfSync("sha256", Buffer.from(secretBase64, "base64"), "", purpose, 32));
+  return createHmac("sha256", key).update(text).digest("base64url");
 }
 
 /** Compares two secrets without the time it takes telling how much of a guess was right. */
