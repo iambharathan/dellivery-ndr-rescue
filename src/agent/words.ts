@@ -262,6 +262,8 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      aaiye, aa sakte*, le aao*, le aana*, le lunga*, le lungi*, le loonga*, lunga*, lungi*, loonga*,
      चाहिए*, भेज दो*, भेज दीजिए*, भेज देना*, भेजिए*, भेजो*, भेजना*, भेज*, आ जाओ*, आ जाइए*, आ जाना*, आइए*, आओ, आना, ले आओ*, ले लूंगा*,
      ले लूंगी*, लूंगा*, लूंगी*, डिलीवर*, डिलीवरी कर*,
+     आ सकते*, आ सकता*, आ सकती*, आ सकोगे*, आ पाओगे*, आ पाएंगे*, ला सकते*, வர முடியுமா*, வரமுடியுமா*, வர முடியும்*, வர இயலுமா*, வருவீங்களா*, வருவீர்களா*,
+     கொண்டு வர முடியுமா*, கொண்டு வரலாம்*, கொண்டு வரவும்*, கொண்டு வருவீங்களா*, vara mudiyuma*, varamudiyuma*, varuveengala*, varuvingala*,
      வேண்டும்*, வேணும்*, வாருங்கள்*, வாங்க, வாங்கள், வரலாம்*, வரவும்*, வர சொல்லுங்க*, அனுப்புங்கள்*, அனுப்புங்க*, அனுப்பவும்*, அனுப்பு*,
      கொண்டு வா*, கொண்டுவா*, டெலிவரி செய்*, டெலிவரி பண்ணு*, வாங்குகிறேன்*, வாங்கிக்கிறேன்*, வாங்கிக்கொள்கிறேன்*, எடுத்துக்கொள்கிறேன்*,
      vaanga*, vanga*, anuppunga*, venum*, vendum*`,
@@ -284,9 +286,9 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
   ],
   [
     "change", // Something else than we offered, without saying what. "Yes, but ..." is not a plain yes.
-    `changed my mind, change my mind, but, change*, another*, other day, other time, other slot, some other*, different*, instead of*, modify*, except*, unless*,
-     lekin*, magar, badal, badaln*, badald*, badalw*, badali*, badalo, badlo*, dusra*, dusre*, doosra*, doosre*, koi aur*, kisi aur*, alag, alagg,
-     लेकिन, मगर, बदल, बदलो, बदलना, बदलनी, बदलने, बदलवा*, बदलिए, बदलाव, बदलकर, बदलके, दूसर*, कोई और*, किसी और*, अलग, ஆனால், ஆனா, மாற்ற*,
+    `changed my mind, change my mind, but, change*, something else*, another*, other day, other time, other slot, some other*, different*, instead of*, modify*, except*, unless*,
+     lekin*, magar, badal, badaln*, badald*, badalw*, badali*, badalo, badlo*, dusra*, dusre*, doosra*, doosre*, koi aur*, kisi aur*, alag, alagg, kuch aur*,
+     कुछ और*, लेकिन, मगर, बदल, बदलो, बदलना, बदलनी, बदलने, बदलवा*, बदलिए, बदलाव, बदलकर, बदलके, दूसर*, कोई और*, किसी और*, अलग, ஆனால், ஆனா, மாற்ற*,
      மாத்த, மாத்தணும்*, மாத்தனும்*, மாத்தலாம்*, மாத்தி*, மாத்து, மாத்துங்க*, வேற*, வேறு*`,
   ],
   [
@@ -342,6 +344,26 @@ export const REST_OF_MEANINGS: [Say | "ignore" | "fine", string][] = [
      சார், மேடம், அண்ணா, ப்ளீஸ், ஹலோ, da, anna, enaku, enakku, pannunga, panunga, pannu`,
   ],
 ];
+
+/** What can be changed. The name of it is enough when we have asked "What should I change?", and so is "another time". */
+export const TOPICS: [Say, string][] = [
+  [
+    "address_wrong",
+    `address, adress, addres, pata, pincode, pin code, landmark, पता, एड्रेस, अड्रेस, पिनकोड, पिन कोड, लैंडमार्क, முகவரி*, அட்ரஸ்*, அட்ரெஸ்*, பின்கோடு*, பின் கோடு*, லேண்ட்மார்க்*`,
+  ],
+  [
+    "change_when",
+    `day, days, date, dates, time, times, timing, timings, slot, slots, din, tarikh, tareekh, samay, waqt, vaqt,
+     दिन, समय, टाइम, तारीख, वक्त, स्लॉट, நாள்*, நாளு*, தேதி*, நேரம்*, நேரத்*, டைம்*, ஸ்லாட்*, neram, naal`,
+  ],
+  [
+    "change_payment",
+    `payment mode, payment method, payment type, mode of payment, payment ka tarika, payment, payments, भुगतान का तरीका, भुगतान, पेमेंट, पेमेन्ट,
+     பணம் செலுத்தும் முறை*, பணம் செலுத்துவது*, கட்டணம்*, கட்டண முறை*, பேமெண்ட்*, பேமென்ட்*`,
+  ],
+];
+export const MAY_STAND_NEXT_TO_A_TOPIC = `the, a, my, our, your, and, also, both, aur, और, மற்றும், only, just, please, pls, plz, kindly, sir, madam, maam, bhai, bhaiya, ji, hi, hello, mera, meri, sirf, bas,
+  मेरा, मेरी, सिर्फ, बस, कृपया, प्लीज, जी, என், மட்டும், தயவுசெய்து, ப்ளீஸ், சார், மேடம்`;
 
 /** Words that mean "stop messaging me" only when nothing else is said: "STOP", "please stop". */
 export const BARE_STOP = `stop, stop it, stop this, stop now, band karo, bas karo, स्टॉप, बंद करो, बंद कीजिए, रोको, ஸ்டாப், நிறுத்து*`;

@@ -1,9 +1,8 @@
 import { env } from "@/lib/env";
-import { istDate } from "@/lib/ist";
 import type { WriteIntent } from "@/tms/types";
 import { dayInWords, slotInWords } from "./dates-in-words";
 import type { Language } from "./language";
-import { deliveryDays, type DeliverySlot } from "./slots";
+import { daysToOffer, type DeliverySlot } from "./slots";
 import type { Facts, Question } from "./state";
 
 /**
@@ -505,7 +504,7 @@ function linesOf(changes: WriteIntent[], { language, facts, now }: Voice): strin
 }
 
 function wordsFor({ language, facts, now }: Voice): Words {
-  const days = deliveryDays(now).filter((date) => date > istDate(now));
+  const days = daysToOffer(now);
   const [item = "parcel", ...others] = facts.items;
   return {
     name: facts.customerName.trim().split(/\s+/)[0] ?? "",

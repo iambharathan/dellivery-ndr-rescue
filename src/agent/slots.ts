@@ -55,7 +55,7 @@ export function slotProblem({ date, slot }: DeliverySlot, now: Date): SlotProble
 
 /** The slot we suggest when the customer has not named one: the next delivery day, in the morning. */
 export function suggestSlot(now: Date, slot: Slot = "morning"): DeliverySlot {
-  return { date: deliveryDays(now).find((date) => date > istDate(now))!, slot };
+  return { date: daysToOffer(now)[0]!, slot };
 }
 
 /**
@@ -83,6 +83,11 @@ export function nearestSlot(wanted: DeliverySlot, now: Date): DeliverySlot {
 /** The slot for "any time": the first one that is still open on that day. */
 export function firstOpenSlot(date: string, now: Date): Slot {
   return SLOTS.find((slot) => slotProblem({ date, slot }, now) !== "over") ?? "evening";
+}
+
+/** The days we name ourselves. Today the courier may be on the road already, so we take it only when the customer asks. */
+export function daysToOffer(now: Date): string[] {
+  return deliveryDays(now).filter((date) => date > istDate(now));
 }
 
 /** Today to 3 days ahead, without Sundays. */

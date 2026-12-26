@@ -47,6 +47,8 @@ const HEARD: Record<Say, string> = {
   yes: "yes",
   no: "no",
   change: "wants something else",
+  change_when: "wants another day or time",
+  change_payment: "wants to pay in another way",
   not_yet: "will tell us later",
   deliver: "wants the parcel",
   return: "wants to send it back",

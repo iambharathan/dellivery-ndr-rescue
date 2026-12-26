@@ -1,7 +1,7 @@
 import type { Slot } from "@/tms/types";
 import type { Language } from "./language";
 
-/** The things a customer can say that change what we do. One message can say several. */
+/** The things a customer can say that change what we do. One message can say several. The AI chooses from this list. */
 export const SAYS = [
   "opt_out", // stop messaging me
   "yes",
@@ -24,7 +24,8 @@ export const SAYS = [
   "abuse",
   "thanks",
 ] as const;
-export type Say = (typeof SAYS)[number];
+/** "Another time", "the payment": what to change, but not into what. Only our rules tell these two apart from "change". */
+export type Say = (typeof SAYS)[number] | "change_when" | "change_payment";
 
 /** A day the way people say it. Code turns it into a date (see slots.ts), never the reader. */
 export type DayRef =
@@ -52,4 +53,9 @@ export interface Reading {
   address: AddressParts | null;
   /** Words we could not place. Empty means that every word was understood. */
   unread: string[];
+}
+
+/** "Thanks", "ok" or "hello", and nothing else. */
+export function isSmallTalk({ says, day, slot, address, unread }: Reading): boolean {
+  return says.every((say) => say === "thanks" || say === "yes") && !day && !slot && !address && unread.length === 0;
 }

@@ -42,9 +42,15 @@ export function readAddress(
       const city = cityNamed(place);
       if (city) parts.city = city;
       else if (!looksLikeAPlace(place) || isASentence(place)) rest.push(found ? place : piece);
-      else if (asked === "landmark" && !parts.landmark && !isAboutAPlace(place)) parts.landmark = place;
       else lines.push(place);
     }
+  }
+  // Only now, because many name it at the very end: "Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas".
+  if (asked === "landmark" && !parts.landmark) {
+    const landmark = landmarkAmong(lines);
+    if (landmark.length > 0) parts.landmark = landmark.join(", ");
+    const isStreet = (place: string) => !landmark.includes(place);
+    lines.splice(0, lines.length, ...lines.filter(isStreet));
   }
   if (lines.length > 0) parts.line1 = lines.join(", ");
   const isEmpty = !parts.line1 && !parts.landmark && !parts.pincode;
@@ -56,6 +62,11 @@ export function isOnlyADoor(line1: string): boolean {
   return /^(?:(?:h(?:ouse)?|flat|door|plot|room|shop|d|f)\b\.?\s*)?(?:(?:no|number|num)\b\.?\s*(?:is\s+)?)?#?\w{0,4}[-/]?\w{0,4}(?:\s+floor)?$/iu.test(
     line1.trim(),
   );
+}
+
+/** "45 MG Road", "B-17" and "Flat 302" have one. "MG Road", "Sector 21" and "2nd Cross" do not. */
+export function hasHouseNumber(line1: string): boolean {
+  return /\d/.test(line1.replace(/\b(?:sector|sec|phase|block|stage|ward|lane|gali|cross|main|floor)\.?\s*(?:no\.?\s*)?\d+|\d+(?:st|nd|rd|th)\b/gi, ""));
 }
 
 // --- Pincode --------------------------------------------------------------------------------------
@@ -117,6 +128,15 @@ function takeLandmark(piece: string): { landmark: string; before: string } | nul
     return street ? named(rest, street) : named(place.replace(LEAD_IN, ""));
   }
   return null;
+}
+
+/** We have asked for a landmark, and they answer without a "near". Which of these places is it? */
+function landmarkAmong(places: string[]): string[] {
+  const hasNumber = (place: string) => /\d/.test(place);
+  if (places.length === 1) return places.filter((place) => !isAboutAPlace(place));
+  if (!places.some(hasNumber)) return places;
+  // With a number in it, this is the whole address again. Then a landmark is what is no street and no building.
+  return places.filter((place) => !hasNumber(place) && !PLACE_WORD.test(place)).slice(-1);
 }
 
 /** "Landmark is wrong" and "koi landmark nahi" name no landmark. */

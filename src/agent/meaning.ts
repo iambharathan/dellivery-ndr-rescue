@@ -5,6 +5,7 @@ import {
   ABOUT_THE_ADDRESS,
   anyOf,
   BARE_STOP,
+  MAY_STAND_NEXT_TO_A_TOPIC,
   MAY_STAND_NEXT_TO_STOP,
   MEANINGS,
   NO_MORE_MESSAGES,
@@ -14,10 +15,13 @@ import {
   plain,
   REST_OF_MEANINGS,
   STILL_WELCOME,
+  TOPICS,
 } from "./words";
 
 const FIRST = MEANINGS.map(([say, list]) => [say, pattern(list)] as const);
 const REST = REST_OF_MEANINGS.map(([say, list]) => [say, pattern(list)] as const);
+const TOPIC = TOPICS.map(([say, list]) => [say, pattern(list)] as const);
+const NEXT_TO_A_TOPIC = pattern(MAY_STAND_NEXT_TO_A_TOPIC);
 const STOP = pattern(BARE_STOP);
 const NEXT_TO_STOP = pattern(MAY_STAND_NEXT_TO_STOP);
 const STOP_IN_OTHER_WORDS = NO_MORE_MESSAGES.map(
@@ -81,7 +85,19 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
   // "Kal nahi", and no other day: a no to the day we asked about.
   if (wanted.join() !== clauses.join() && !day && !slot) heard.add("no");
 
-  const unread = [left, ...setAside].join(" ").split(/[ |·]+/).filter(Boolean);
+  let unread = [left, ...setAside].join(" ").split(/[ |·]+/).filter(Boolean);
+  // "Call me please", and nothing else. "Call me before you come" says more than that, and is for the courier.
+  const isOnlyCall = unread.length > 0 && unread.every((word) => CALL.test(word)) && !day && !slot;
+  if (isOnlyCall && [...heard].every((say) => ["thanks", "ignore"].includes(say)) && !PAST_CALL.test(text)) {
+    heard.add("human");
+    unread = [];
+  }
+  const topic = day || slot ? null : topicOf(clauses.join(" "), { left: [left, ...setAside].join(" "), heard });
+  if (topic) {
+    for (const say of ["change", "deliver"]) heard.delete(say);
+    heard.add(topic);
+    unread = [];
+  }
   // "Yes?", "theek hai kya?": they ask, they do not agree. "Yes, can you call before you come?" does.
   const onlyYes = [...heard].every((say) => ["yes", "fine", "thanks", "ignore"].includes(say));
   if (onlyYes && !day && !slot && unread.length === 0 && ASKS_BACK.test(text)) {
@@ -95,6 +111,24 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
     unread,
   };
 }
+
+/**
+ * What the customer wants to change, when they say no more than that: "the address", "another time", "time change
+ * karna hai". `left` holds the words that nothing else has explained.
+ */
+function topicOf(text: string, { left, heard }: { left: string; heard: Set<string> }): Say | null {
+  const isNothing = (rest: string) => rest.replace(/[|·\s]/g, "") === "";
+  const withoutTopics = (rest: string) => TOPIC.reduce((before, [, words]) => before.replace(words, GAP), rest);
+  const [topic] = TOPIC.find(([, words]) => text.search(words) >= 0) ?? [];
+  if (!topic) return null;
+  if (isNothing(withoutTopics(text).replace(NEXT_TO_A_TOPIC, GAP))) return topic;
+  const saysMore = [...heard].some((say) => !["change", "deliver", "thanks", "ignore"].includes(say));
+  return heard.has("change") && !saysMore && isNothing(withoutTopics(left)) ? topic : null;
+}
+
+const CALL = /^(?:call|callback|phone|ring|कॉल|फोन|फ़ोन|கால்|போன்|ஃபோன்)$/u;
+/** "Did you call me?", "I got a call": about a call in the past, and no wish for one. */
+const PAST_CALL = /\b(?:did|any|got|gets?|received|missed)\b/i;
 
 const ASKS_BACK = /[?？]\s*$|(?<![\p{L}\p{M}])(?:kya|kyaa|क्या)(?![\p{L}\p{M}])/iu;
 

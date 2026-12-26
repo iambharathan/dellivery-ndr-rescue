@@ -53,6 +53,20 @@ describe("the 300 sample conversations", () => {
   });
 });
 
+describe("a full address", () => {
+  const addresses = loadSamples().flatMap(({ gold, customer_turns: [text] }) => (gold.action === "address_update" ? [{ gold, text: text! }] : []));
+
+  // The courier's remark decides what we ask for first. Many customers then write everything again anyway.
+  it.each(["address", "house", "landmark", "pincode"] as const)("is read the same when we have asked for the %s only", (asked) => {
+    const wrong = addresses.filter(({ gold: { line1, landmark, pincode, must_reject_pincode }, text }) => {
+      const { address } = read(text, { asked });
+      return address?.line1 !== line1 || address.landmark !== landmark || address.pincode !== (must_reject_pincode ?? pincode);
+    });
+    expect(wrong).toEqual([]);
+    expect(addresses).toHaveLength(55);
+  });
+});
+
 describe("messages we wrote ourselves", () => {
   for (const [name, set] of Object.entries({ FIRST_SET, SECOND_SET })) {
     for (const [language, messages] of Object.entries(set)) {
@@ -183,6 +197,10 @@ describe("messages that are easy to read wrongly", () => {
 describe("addresses", () => {
   it.each([
     ["Hanuman temple", "landmark", "- / Hanuman temple / -"],
+    ["Ganesh temple, Green Park", "landmark", "- / Ganesh temple, Green Park / -"],
+    ["Pillar no 45", "landmark", "- / Pillar no 45 / -"],
+    ["Flat 302, Shanti Apartments, Sector 21, SBI ATM, 560038", "landmark", "Flat 302, Shanti Apartments, Sector 21 / SBI ATM / 560038"],
+    ["B-17, Green Park Extension", "landmark", "B-17, Green Park Extension / - / -"],
     ["கோவில் அருகில்", "landmark", "- / கோவில் / -"],
     ["there is no landmark", "landmark", "no"],
     ["mujhe nahi pata", "landmark", "no"],

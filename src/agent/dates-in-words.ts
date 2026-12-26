@@ -67,3 +67,8 @@ export function dayInWords(date: string, language: Language, now: Date, inSenten
 export function slotInWords({ date, slot }: DeliverySlot, language: Language, now: Date, inSentence = true): string {
   return `${dayInWords(date, language, now, inSentence)} ${SLOT_NAMES[language][slot]}`;
 }
+
+/** "morning", "subah": the time of day alone. */
+export function slotName(slot: Slot, language: Language): string {
+  return SLOT_NAMES[language][slot].replace("in the ", "");
+}

@@ -97,6 +97,15 @@ describe("a no to the time, and a yes to the rest", () => {
     expect(chat.say("monday evening").say("yes").sent).toHaveLength(2);
   });
 
+  it("changes only the half that they name", () => {
+    const chat = new PureChat().say("monday evening").say("yes");
+    // Our own suggestion would be tomorrow. But they have booked Monday.
+    expect(chat.say("can you come in the morning instead?").text).toContain("Mon 28 Dec in the morning");
+    expect(chat.say("yes").say("saturday please").text).toContain("tomorrow (Sat 26 Dec) in the morning");
+    expect(chat.say("yes").say("tomorrow is fine").sent).toHaveLength(3);
+    expect(chat.last).toMatchObject({ status: "resolved", reply: [{ say: "all_set" }] });
+  });
+
   it("keeps the new address", () => {
     const chat = new PureChat({ reasonCode: "ADDRESS_ISSUE", courierRemark: "Address incomplete" })
       .say("Flat 9, Rose Villa, MG Road, near City Mall, 400021").say("tomorrow morning");
@@ -105,6 +114,20 @@ describe("a no to the time, and a yes to the rest", () => {
     expect(chat.last.state.question).toEqual({ ask: "day" });
     chat.say("monday evening").say("yes");
     expect(chat.sent).toMatchObject([{ action: "address", pincode: "400021" }, { action: "reattempt", date: "2026-12-28", slot: "evening" }]);
+  });
+});
+
+describe("call me", () => {
+  it.each(["call me please", "Please call me.", "can you call me?", "Hi, call me", "phone me", "call pannunga", "कॉल"])("%s: a person has to call", (text) => {
+    expect(new PureChat().say(text).last).toMatchObject({ rule: "customer wants a person", status: "needs_human" });
+  });
+
+  it.each([
+    "call me before you come", "call before delivery", "did you call me?", "I got a call", "I didn't get any call", "no call", "don't call me",
+    "nobody called me", "koi call nahi aaya", "yes call me",
+  ])("%s: no wish for a call from a person", (text) => {
+    expect(new PureChat().say(text).last.status).toBe("open");
+    expect(new PureChat().say(text).sent).toEqual([]);
   });
 });
 
@@ -238,4 +261,52 @@ describe("days and times as people type them", () => {
     ["thingal kizhamai madhiyanam", "mon afternoon"], ["adutha vaaram", "later"], ["monday ko 4 bje k baad", "mon evening"],
     ["tom morning", "+1 morning"], ["Tom pls", "+1"], ["come tom", "+1"], ["can he come by tom evening?", "+1 evening"], ["My brother Tom will take it tonight", "+0 evening"],
   ])("%s", (text, meaning) => expect(gist(read(text))).toBe(meaning));
+});
+
+describe("what to change, in one word", () => {
+  // We ask "What should I change: the day, the time, the address or the payment?", and get one of these words back.
+  const next = (text: string) => {
+    const { question } = new PureChat().say("Something else").say(text).last.state;
+    return question?.ask === "yes_no" ? question.offer.map((change) => change.action).join() : question?.ask;
+  };
+
+  it.each([
+    "the day", "time", "Timing please", "another day", "some other time", "different slot please", "I want to change the time", "din", "kisi aur din", "time change karna hai",
+    "दिन", "कोई और दिन", "समय बदलना है", "நாள்", "வேற நாள்", "நேரம் மாத்தணும்",
+  ])("%s: asks for the day and the time", (text) => expect(next(text)).toBe("day"));
+
+  it.each(["address", "The address please", "address and time", "pata", "पता", "முகவரி", "அட்ரஸ்"])("%s: asks for the address", (text) => expect(next(text)).toBe("address"));
+
+  it.each(["payment", "the payment method", "payment change karna hai", "भुगतान", "पेमेंट", "பேமெண்ட்"])("%s: offers a payment link", (text) => {
+    expect(next(text)).toBe("prepaid");
+  });
+
+  it("works for the first question too: nobody has to be asked twice what they want", () => {
+    expect(new PureChat().say("another day please").last.state.question).toEqual({ ask: "day" });
+  });
+
+  it.each(["ok on time", "yes same time", "yes same address", "ok time is fine"])("%s: is still a yes", (text) => {
+    expect(new PureChat().say(text).sent).toHaveLength(1);
+  });
+
+  it.each(["will be at home that time", "I am at home all day"])("%s: names no wish", (text) => {
+    expect(says(text)).toEqual([]);
+  });
+
+  it.each(["dont change the time", "I do not have time", "the time you gave is wrong"])("%s: is not only a topic", (text) => {
+    expect(says(text)).not.toContain("change_when");
+  });
+});
+
+describe("a wish for a day, when we have asked for the address", () => {
+  it.each([
+    "Can you come tomorrow evening?", "Kal shaam ko aa sakte ho?", "कल शाम को आ सकते हो?", "நாளை மாலை வர முடியுமா?", "நாளை மாலை கொண்டு வர முடியுமா?",
+    "naalai maalai vara mudiyuma?",
+  ])("%s: is no address", (text) => {
+    const reading = read(text, { asked: "address" });
+    expect(reading).toMatchObject({ address: null, says: ["deliver"], slot: "evening", unread: [] });
+    expect(reading.day).not.toBeNull();
+  });
+
+  it.each(["வர முடியாது", "கொண்டு வராதீங்க", "नहीं आ सकता"])("%s: is no wish for the parcel", (text) => expect(says(text)).not.toEqual(["deliver"]));
 });
