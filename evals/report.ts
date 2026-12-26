@@ -61,6 +61,17 @@ export const EXAMS = [
   { name: "Messages that were written to trick us", messages: 99, rules: 25, withAi: 85, harmful: 4 },
 ];
 
+/**
+ * The first runs with the AI switched off, on 26 December 2026, before we had repaired anything. Since then all of these
+ * are tests, and pass.
+ */
+export const WITHOUT_AI = {
+  /** Whole chats that we wrote ourselves, see our-chats.ts. */
+  chats: { right: 255, all: 289 },
+  /** Sentences that only look like a yes, see yes-or-not.ts. `wrong` would have booked a delivery. */
+  noYes: { wrong: 137, all: 276 },
+};
+
 export interface Tally {
   right: number;
   all: number;

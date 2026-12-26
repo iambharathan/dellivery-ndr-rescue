@@ -7,7 +7,7 @@ import { COST_LIMIT_INR, costOf, costPerRescue, rupees } from "@/ops/cost";
 import { LANGUAGE_NAMES } from "@/ops/labels";
 import { percent } from "@/ops/numbers";
 import { requireUser } from "@/ops/session";
-import { byOutcome, CUSTOMER_RUN, EXAMS, isHarmful, SAMPLE_RUN, tally, type Action, type Tally } from "../../../../evals/report";
+import { byOutcome, CUSTOMER_RUN, EXAMS, isHarmful, SAMPLE_RUN, tally, WITHOUT_AI, type Action, type Tally } from "../../../../evals/report";
 
 export const metadata: Metadata = { title: "Accuracy" };
 
@@ -74,6 +74,10 @@ export default async function AccuracyPage() {
         <Failures />
       </Section>
 
+      <Section title="With the AI switched off">
+        <WithoutAi />
+      </Section>
+
       <Section title="Single messages">
         <Exams />
       </Section>
@@ -81,6 +85,25 @@ export default async function AccuracyPage() {
       <Section title="How we test">
         <HowWeTest />
       </Section>
+    </div>
+  );
+}
+
+function WithoutAi() {
+  const { chats, noYes } = WITHOUT_AI;
+  return (
+    <div className="flex max-w-3xl flex-col gap-2 text-sm leading-6 text-muted">
+      <p>
+        The rules must be able to do the work alone, because the AI company can be down. So we wrote {chats.all} more chats and played them
+        without the AI. The first time {of(chats)} ended right ({percent(chats.right, chats.all)}). In most of the others the agent asked
+        once too often. But ten times it offered another time than the customer had asked for, two times it did not hear that they want to
+        pay online, and two times it missed an unusual STOP.
+      </p>
+      <p>
+        Then we found something worse: “please correct my address” was read as a yes, because of the word “correct”. We wrote {noYes.all}{" "}
+        sentences that only look like a yes, like “how do I confirm?” or “OK if it is free”. {noYes.wrong} of them would have booked a
+        delivery. Now none does. All of this is repaired and part of our tests.
+      </p>
     </div>
   );
 }

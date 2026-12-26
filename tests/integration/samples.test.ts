@@ -4,12 +4,13 @@ import type { ChatDeps } from "@/chat/store";
 import { istDate } from "@/lib/ist";
 import { parcelState } from "@/tms/types";
 import { inParallel, play, summary, type Agent, type Tms } from "../../evals/play";
+import { ourChats } from "../../evals/our-chats";
 import { loadSamples } from "../../evals/samples";
 import type { Fault } from "../../fake-tms/faults";
 import { createChatWorld } from "../support/chat";
 
-/** All 300 sample conversations of the organizers, through the database and the fake TMS. */
-async function playAll(now: Date, lostReplies: Partial<Record<Fault, number>> = {}) {
+/** All 300 sample conversations of the organizers, or our own, through the database and the fake TMS. */
+async function playAll(now: Date, lostReplies: Partial<Record<Fault, number>> = {}, samples = loadSamples()) {
   const world = await createChatWorld({ tms: { now: () => now }, timing: { replyTimeoutMs: 300 } });
   world.tms.faults.randomly(1, lostReplies, { onlyWrites: true });
   const deps: ChatDeps = { ...world.chatDeps, now: () => now };
@@ -30,7 +31,7 @@ async function playAll(now: Date, lostReplies: Partial<Record<Fault, number>> = 
       }),
     parcel: async (awb) => parcelState.parse(world.tms.shipment(world.apiKey, awb)),
   };
-  const played = await inParallel(loadSamples(), 8, (sample) => play(sample, agent, tms, istDate(now)));
+  const played = await inParallel(samples, 8, (sample) => play(sample, agent, tms, istDate(now)));
   return { played, summary: summary(played), calls: await world.calls() };
 }
 
@@ -52,5 +53,16 @@ describe("the 300 sample conversations", () => {
     expect(summary).toContain("300/300");
     const lost = calls.filter((call) => call.method === "POST" && call.outcome === "no_answer").length;
     expect(lost).toBeGreaterThan(50);
+  });
+});
+
+describe("289 conversations that we wrote ourselves", () => {
+  // The first time, before we repaired anything, 96 of 112 and 159 of 177 were right. See docs/accuracy.md.
+  it.each([
+    ["first", 112],
+    ["second", 177],
+  ] as const)("the %s set ends as it should, all %i, with the rules alone", async (set, count) => {
+    const { summary } = await playAll(at("2026-12-28"), {}, ourChats(set));
+    expect(summary).toContain(`${count}/${count}`);
   });
 });
