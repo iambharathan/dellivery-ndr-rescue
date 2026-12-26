@@ -34,9 +34,12 @@ export const MEANINGS: [Say | "ignore" | "fine" | "cash", string][] = [
      phone band tha, phone band thaa, phone off tha, phone silent*, phone nahi uthaya, call nahi utha*, ghar pe nahi tha*,
      ghar par nahi tha*, ghar pe nahi thi*, bahar tha, bahar thi, koi baat nahi, koi baat nhi, namaste, namaskar,
      गलती से*, फोन बंद था, फोन नहीं उठाया, घर पर नहीं था, घर पर नहीं थी, घर पे नहीं था, बाहर था, बाहर थी, कोई बात नहीं, नमस्ते, नमस्कार, माफ कीजिए,
-     माफ कीजिएगा, माफ करना, माफी,
+     माफ कीजिएगा, माफ करना, माफी, ^माफ करें, ^माफ करिए, ^माफ करिएगा, ^क्षमा करें, ^क्षमा कीजिए, ^क्षमा कीजिएगा,
+     ^maaf kijiye, ^maaf kijie, ^maaf kijiyega, ^maaf karna, ^maaf karen, ^maaf karein, ^maaf kariye, ^maf kijiye, ^maf karna, ^kshama kijiye, ^kshama karen, ^kshama karein,
+     ^my apologies, ^apologies, ^extremely sorry, ^so sorry, ^pardon me, ^excuse me,
      தவறுதலாக*, தெரியாமல்*, போன் எடுக்கவில்லை, போன் எடுக்கல, ஃபோன் எடுக்கவில்லை, போன் ஆஃப்*, வீட்டில் இல்லை, வீட்டுல இல்ல, பரவாயில்லை,
-     வணக்கம், காலை வணக்கம், மாலை வணக்கம், மன்னிக்கவும், மன்னிச்சிடுங்க,
+     வணக்கம், காலை வணக்கம், மாலை வணக்கம், மன்னிக்கவும், மன்னிச்சிடுங்க, மன்னிச்சுடுங்க, மன்னிச்சுக்கோங்க, மன்னிக்கணும்,
+     mannikkavum, mannikavum, manikkavum, mannichidunga, manichidunga, mannichudunga, manichudunga, mannichukonga, manichukonga,
      nobody came, no one came, noone came, nobody has come, no one has come, nobody turned up, no one turned up, nobody showed up, no one showed up,
      koi nahi aaya*, koi nahi aya*, koi nhi aaya*, koi nhi aya*, koi aaya nahi*, koi aaya hi nahi*, koi aya hi nahi*, koi bhi nahi aaya*, courier nahi aaya*, delivery boy nahi aaya*,
      कोई नहीं आया*, कोई आया नहीं*, कोई आया ही नहीं*, कोई भी नहीं आया*, कूरियर नहीं आया*, யாரும் வரல*, யாருமே வரல*, யாரும் வரவில்லை*, யாருமே வரவில்லை*,
@@ -60,9 +63,12 @@ export const MEANINGS: [Say | "ignore" | "fine" | "cash", string][] = [
   [
     "address_ok", // "Nothing to change". Before "வேண்டாம்" (don't want) and "change the address" are read.
     `no change needed, no changes needed, no change required, no changes required, no changes, no need to change*, nothing to change, dont change the address*,
+     no mistake*, no correction*, nothing is wrong, koi galti nahi*, koi galti nhi*, kuch galat nahi*, kuch galat nhi*, kuch nahi badal*, kuch nhi badal*,
+     कोई गलती नहीं*, कुछ गलत नहीं*, कुछ नहीं बदल*, எந்த தப்பும் இல்ல*, எந்த தவறும் இல்ல*, தப்பு எதுவும் இல்ல*, தவறு எதுவும் இல்ல*, எந்த மாற்றமும் இல்ல*, மாற்றம் எதுவும் இல்ல*,
+     மாற்றம் இல்ல*, thappu edhuvum illa*, thappu ethuvum illa*, endha thappum illa*, maatram illa*, maatram edhuvum illa*,
      dont change address*, dont change my address*, dont change anything*, dont change it, do not change the address*, do not change anything*, do not change it,
      koi change nahi*, koi change nhi*, kuch change nahi*, kuch bhi change nahi*, change nahi karna*, address change mat*, address change nahi karna*, change mat kar*,
-     address mat badal*, mat badlo, mat badalna, mat badaliye, kuch mat badal*, badalna nahi*, badalne ki zaroorat nahi*, badalne ki jarurat nahi*,
+     address mat badal*, mat badlo, mat badalna, mat badaliye, kuch mat badal*, badalna nahi*, badalne ki zaroorat nahi*, badalne ki zarurat nahi*, badalne ki jarurat nahi*,
      पता मत बदल*, एड्रेस मत बदल*, मत बदल*, कुछ मत बदल*, कोई बदलाव नहीं*, बदलना नहीं*, बदलने की जरूरत नहीं*,
      எதுவும் மாத்த வேண்டாம்*, எதுவும் மாத்த வேணாம்*, மாத்த வேண்டாம்*, மாத்த வேணாம்*, மாற்ற வேண்டாம்*, மாற்ற வேணாம்*, மாத்த தேவையில்ல*, மாத்த வேண்டியது இல்ல*,
      மாத்தாதீ*, மாற்றாதீ*, maatha vendam*, maatha venam*, matha vendam*, matha venam*, maathatheenga*, mathatheenga*`,
@@ -510,6 +516,13 @@ export const NO_LANDMARK = {
       between: `is, hai, h, to, toh, bhi, hi, kuch, koi, aisa, khaas, है, तो, भी, ही, कुछ, कोई, ऐसा, खास, எதுவும், ஏதும், ஒண்ணும், ஒன்றும், எல்லாம், அப்படி, edhuvum, ethuvum, onnum, ellam`,
       last: `not there, not available, isnt there, nahi pata, ${NAHI}`,
     },
+    // They have seen it in the address that we read back, and it is wrong.
+    { first: `remove, delete, drop, without`, between: `the, that, this, your`, last: `landmark*, land mark*` },
+    {
+      first: `landmark*, land mark*, लैंडमार्क*, लैण्डमार्क*, லேண்ட்மார்க்*, லேண்ட் மார்க்*`,
+      between: `ko, को`,
+      last: `remove*, delete*, hata do, hatado, hatao, hata dijiye, hata dena, nikal do, हटा दो, हटाओ, हटा दीजिए, हटा देना, निकाल दो, எடுத்து*, நீக்கு*, நீக்கி*, வேண்டாம், வேணாம், vendam, venam`,
+    },
   ],
   around: `${NEAR_MY_HOME}, ${PAAS_MEIN}, ${HERE}`,
 };
@@ -640,8 +653,10 @@ export const NOT_WELCOME = `${NOT_NOW.not}, stop*, no, never, band*, बंद*,
  * the address, a judgement, and only small words between them.
  */
 export const ABOUT_THE_ADDRESS = {
-  address: `address*, adress*, addres, addr, pata, pincode*, pin code*, pin, landmark*, house number, house no, flat number, flat no,
-    पता, पते, एड्रेस*, पिनकोड*, पिन कोड*, लैंडमार्क*, முகவரி*, அட்ரஸ*, அட்ரெஸ*, பின்கோடு*, லேண்ட்மார்க்*`,
+  address: `address*, adress*, addres, addr, pata, pincode*, pin code*, pin, landmark*, house number, house no, flat number, flat no, door number, door no,
+    ghar ka number, makan number, makan no, street, street name, road name, building name, gali, gali ka naam,
+    पता, पते, एड्रेस*, पिनकोड*, पिन कोड*, लैंडमार्क*, फ्लैट नंबर, मकान नंबर, घर का नंबर, घर नंबर, गली, गली का नाम, सड़क का नाम, बिल्डिंग का नाम,
+    முகவரி*, அட்ரஸ*, அட்ரெஸ*, பின்கோடு*, லேண்ட்மார்க்*, பிளாட் நம்பர், பிளாட் எண், வீட்டு நம்பர், வீட்டு எண், கதவு எண், கதவு நம்பர், தெரு, தெரு பெயர்`,
   between: `a, all, already, on, in, for, of, the, this, that, it, which, is, was, are, has, been, you, u, your, my, i, we, have, had, gave, given, told, mentioned, printed,
     written, shown, there, here, seems, looks, very, totally, absolutely, completely, exactly, only, itself, also, still, box, label, packet, parcel*, package*, order*, bill, app, website,
     jo, hai, h, tha, to, toh, bhi, hi, ekdum, bilkul, pura, poora, puri, likha, likhi, likhe, chhapa, chapa, diya, di, hua, hui, pe, par, me, mein, mai, wo, woh, vo, wahi, ye, yeh, ab, aap*, tum*,

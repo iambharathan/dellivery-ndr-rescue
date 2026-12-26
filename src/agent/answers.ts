@@ -36,6 +36,7 @@ export function answersFor(question: Question | null, language: Language, now: D
       const isOnlyOurSlot = question.ours && first?.action === "reattempt" && others.length === 0 && !question.orReturn && !question.showAddress;
       return row(yes, isOnlyOurSlot ? otherTime : no);
     }
+    case "number":
     case "landmark":
       return row(no);
     case "change":

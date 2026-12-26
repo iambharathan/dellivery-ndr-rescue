@@ -49,6 +49,13 @@ export function cityNamed(text: string): string | null {
   return BY_NAME.get(text.trim().replace(STATE_AT_THE_END, "").toLowerCase()) ?? null;
 }
 
+const ANY_CITY = new RegExp(`(?<![\\p{L}\\p{M}])(?:${[...BY_NAME.keys()].join("|")})(?![\\p{L}\\p{M}])`, "giu");
+
+/** The city in a sentence, and if there are more, the last one: "I have moved from Pune to Bangalore". */
+export function cityIn(sentence: string): string | null {
+  return cityNamed(sentence.match(ANY_CITY)?.at(-1) ?? "");
+}
+
 export function isState(text: string): boolean {
   return text.trim().replace(STATE_AT_THE_END, "") === "";
 }

@@ -45,7 +45,7 @@ const sets = SETS[values.set];
 if (!sets) throw new Error(`--set must be one of: ${Object.keys(SETS).join(", ")}`);
 
 const ask = openAi({ apiKey, model });
-const open = (text: string): Masked => ({ text, hidden: new Map() });
+const open = (text: string): Masked => ({ text, hidden: new Map(), asked: null });
 
 const messages = sets.flatMap((set) => LANGUAGES.flatMap((language) => set[language].map((message) => ({ language, ...message }))));
 const results = await inParallel(messages, 8, async ({ language, text, asked = null, expect }) => {

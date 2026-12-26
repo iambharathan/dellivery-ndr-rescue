@@ -1,3 +1,4 @@
+import { isAboutAnAddress } from "./address-line";
 import { isOtherScript } from "./language";
 import { tidy } from "./read";
 import type { DayRef, Reading, Say, Time } from "./reading";
@@ -14,8 +15,8 @@ import type { Question } from "./state";
 export interface SecondReading extends Reading {
   /** The AI's own word for it. Not sure means that we go on with the rules alone. */
   isSure: boolean;
-  /** Some words were hidden from the AI, so it may have missed a "not". */
-  hasHiddenWords: boolean;
+  /** The words that were hidden from the AI, and that are not in the address it has found. One of them may be a "not". */
+  hidden: string[];
 }
 
 export function needsSecondReader(rules: Reading, text: string): boolean {
@@ -25,9 +26,11 @@ export function needsSecondReader(rules: Reading, text: string): boolean {
   if (rules.says.includes("opt_out")) return false;
   // Telugu, for example: the masking hides every word of it, so there is nothing left to read.
   if (rules.unread.some(isOtherScript)) return false;
-  // Addresses come in more shapes than any rule knows, so there the AI always has a look. And where somebody
-  // names two days, or a time that does not suit them, it takes more than words to see which one they want.
-  return rules.unread.length > 0 || rules.address !== null || namesTwoTimes(rules);
+  // Addresses come in more shapes than any rule knows, so there the AI always has a look. But "Sorry, 641012" is only
+  // a pincode, beside words we know. And where somebody names two days, or a time that does not suit them, it takes
+  // more than words to see which one they want.
+  const hasAStreet = Boolean(rules.address?.line1 ?? rules.address?.landmark);
+  return rules.unread.length > 0 || hasAStreet || namesTwoTimes(rules);
 }
 
 function namesTwoTimes({ times }: Reading): boolean {
@@ -64,18 +67,43 @@ export function combine(rules: Reading, ai: SecondReading | null, question: Ques
     says.add("no_landmark");
   }
 
-  const address = ai.address && { ...ai.address, pincode: ai.address.pincode ?? rules.address?.pincode ?? null };
+  // "Which landmark is nearby? Reply NO if there is none." The AI hears nothing in "none", or in "only a name".
+  const mayBeNone = question?.ask === "landmark" || question?.ask === "number";
+  if (mayBeNone && !ai.address && rules.says.includes("no")) says.add("no");
+
+  const isReadBack = showsAnAddress(question);
+  if (isReadBack) for (const objection of rules.says.filter((say) => OBJECTIONS.includes(say))) says.add(objection);
+  const address = ai.address && {
+    ...ai.address,
+    city: ai.address.city ?? rules.address?.city ?? null,
+    pincode: ai.address.pincode ?? rules.address?.pincode ?? null,
+  };
   return tidy({
     language: ai.language === "ta" && rules.language !== "hi" ? "ta" : rules.language,
     says: [...says],
     day,
     slot,
-    address: address ?? certainly(rules.address),
-    unread: [],
+    address: address ?? (isReadBack ? rules.address : certainly(rules.address)),
+    // Only the AI hears it in "What? I never said City Mall". So we cannot tell which part they mean.
+    wrong: rules.says.includes("address_wrong") ? rules.wrong : (rules.wrong ?? "address"),
+    unread: isReadBack ? rules.unread.filter((word) => ai.hidden.includes(word) || isAboutAnAddress(word)) : [],
     times: rules.times,
     endsWithYes: rules.endsWithYes,
   });
 }
+
+/**
+ * They see an address in our question, and their yes would send the courier there. The names in it are hidden from the AI,
+ * and so it hears a yes in "Flat 15, rest is right", and even in "It's Brigade Road, not MG Road". Its yes alone is not
+ * enough here:
+ * - What the rules have heard against the address stays, and so does every piece of an address that only they have found.
+ * - In "yes, Tower C" the rules do not know the C, and from the AI it was hidden. Nobody has read it, so we ask again.
+ * - And so we do for "yes and add gate 2" or "that's my old address". There the AI sees every word, and is mostly right.
+ */
+function showsAnAddress(question: Question | null): boolean {
+  return question?.ask === "yes_no" && (question.showAddress || question.offer.some((change) => change.action === "address"));
+}
+const OBJECTIONS: Say[] = ["no", "change", "address_wrong"];
 
 /**
  * The AI may choose between the days in a message. But it must not take the one that the customer has just refused, and
@@ -113,14 +141,14 @@ function agreesToReturn(question: Question | null, says: Set<Say>): boolean {
  * Otherwise we go on with what the rules have read, and as they have not read everything, we ask again.
  */
 function isCertain(rules: Reading, ai: SecondReading): boolean {
-  return rules.says.includes("return") && ai.says.includes("return") && !rules.says.includes("no") && !ai.hasHiddenWords;
+  return rules.says.includes("return") && ai.says.includes("return") && !rules.says.includes("no") && ai.hidden.length === 0;
 }
 
 /**
- * What we keep of the rules' address when the AI has found none. A pincode is easy to recognise, and with a
- * house number beside it, it is an address. A line without them may be a sentence. The customer confirms it anyway.
+ * What we keep of the rules' address when the AI has found none. "Flat 15" and a pincode are easy to recognise. A line
+ * without a number may be a sentence. The customer confirms the address anyway.
  */
 function certainly(address: Reading["address"]): Reading["address"] {
-  if (!address?.pincode) return null;
-  return /\d/.test(address.line1 ?? "") ? address : { ...address, line1: null, landmark: null };
+  if (/\d/.test(address?.line1 ?? "")) return address;
+  return address?.pincode ? { ...address, line1: null, landmark: null } : null;
 }

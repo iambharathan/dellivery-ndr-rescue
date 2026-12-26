@@ -1,13 +1,14 @@
 import { z } from "zod";
+import { isAboutAnAddress, STREET } from "@/agent/address-line";
 import { cityNamed, isState } from "@/agent/cities";
 import type { SecondReading } from "@/agent/combine";
 import type { Language } from "@/agent/language";
-import { STREET, withoutLabel, withoutLeadIn } from "@/agent/read-address";
+import { withoutLabel, withoutLeadIn } from "@/agent/read-address";
 import { SAYS, type DayRef } from "@/agent/reading";
 import type { Question } from "@/agent/state";
 import { pattern, plain } from "@/agent/words";
 import { SLOTS, type WriteIntent } from "@/tms/types";
-import { unmask, type Masked } from "./mask";
+import { isEveryday, unmask, type Masked } from "./mask";
 
 /**
  * What we ask the AI model, and what it may answer.
@@ -139,6 +140,10 @@ function describeQuestion(question: Question | null): string {
       return "we asked for the correct address. What they write now is most likely part of it, but it can also be a sentence about something else.";
     case "house":
       return "we asked for the house number and the street. A number they write now is most likely the house.";
+    case "number":
+      return "we asked only for the house or flat number, or a no if there is none. A number they write now is most likely the house.";
+    case "street":
+      return "we asked for the name of the building or street. A name they write now is most likely that.";
     case "landmark":
       return "we asked for a landmark near them. A place they name now is most likely the landmark.";
     case "pincode":
@@ -166,6 +171,8 @@ const OFFERS: Record<WriteIntent["action"], string> = {
   opt_out: "stop all messages",
 };
 
+const wordsOf = (text: string) => plain(text).trim().split(" ");
+
 /**
  * Turns the model's answer into a reading, with the customer's own words back in place.
  *
@@ -173,11 +180,11 @@ const OFFERS: Record<WriteIntent["action"], string> = {
  * that makes things up, cannot put an address of its own into the chat.
  */
 export function toReading(answer: Answer, masked: Masked, message: string): SecondReading {
-  const written = new Set(plain(message).trim().split(" "));
+  const written = new Set(wordsOf(message));
   const own = (part: string | null | undefined): string | null => {
     const words = part && unmask(part, masked)?.trim();
     if (!words) return null;
-    return plain(words).trim().split(" ").every((word) => written.has(word)) ? words : null;
+    return wordsOf(words).every((word) => written.has(word)) ? words : null;
   };
   const given = { ...answer.address };
   if (given.area && given.landmark && masked.text.includes(`${given.area} ${given.landmark}`)) {
@@ -185,19 +192,32 @@ export function toReading(answer: Answer, masked: Masked, message: string): Seco
     given.landmark = `${given.area} ${given.landmark}`;
     given.area = null;
   }
+  if (given.city && given.line1 && masked.text.includes(`${given.city} ${given.line1}`) && !cityNamed(own(given.city) ?? "")) {
+    // And "Green Valley Apartments" is one building, not a city called Green.
+    given.line1 = `${given.city} ${given.line1}`;
+    given.city = null;
+  }
   const street = withoutLeadIn(own(given.line1) ?? "");
-  const more = [own(given.area), ...leftOut(masked.text, given).map((part) => unmask(part, masked))];
+  const [landmark, city] = [own(given.landmark), own(given.city)];
+  const more = [own(given.area), city, ...leftOut(masked.text, given).map((part) => unmask(part, masked))];
   const line1 = more.reduce<string>((line, part) => (part && !line.includes(part) ? [line, part].filter(Boolean).join(", ") : line), street);
   // Six digits in a row are a pincode, wherever the model has put them.
   const pincode = own(given.pincode)?.replace(/\D/g, "") || line1.match(SIX_DIGITS)?.[0] || null;
-  // The model sees "[W3] Road, [W4]", and cannot know that the last word is "Bengaluru".
+  // The model sees "[W1] Road, [W2], [W3]", and can only guess that [W2] is Bengaluru and [W3] Karnataka. Our own list
+  // knows. A "city" that is not in the list is an area for us, so it stays in the street.
   const places = line1.replace(SIX_DIGITS, "").split(/[\s–-]*(?:,\s*|$)/).map(withoutLabel).filter(Boolean);
+  const isNoCity = (place: string) => !cityNamed(place) && !isState(place);
+  // Of "Oops, 641012" it sees "[W1], [N1]", and it may take the W1 for a street. If we have not asked for one, then a few
+  // everyday words are none, unless there is a number, a "road" or a "floor" among them.
+  const isAskedFor = masked.asked !== null && masked.asked !== "pincode";
+  const isARemark = (place: string) => !isAskedFor && wordsOf(place).every((word) => isEveryday(word) && !isAboutAnAddress(word));
   const address = {
-    line1: places.filter((place) => !cityNamed(place) && !isState(place)).join(", ") || null,
-    landmark: own(given.landmark)?.replace(/^(?:jo|जो)\s+/iu, "") ?? null, // "... jo City Mall ke paas hai"
-    city: own(given.city) ?? places.map(cityNamed).find(Boolean) ?? null,
+    line1: places.filter((place) => isNoCity(place) && !isARemark(place)).join(", ") || null,
+    landmark: landmark && isNoCity(landmark) ? landmark.replace(/^(?:jo|जो)\s+/iu, "") : null, // "... jo City Mall ke paas hai"
+    city: [city ?? "", landmark ?? "", ...places].map(cityNamed).find(Boolean) ?? null,
     pincode,
   };
+  const inTheAddress = new Set(wordsOf(Object.values(address).join(" ")));
   return {
     language: LANGUAGE_OF[answer.language],
     says: answer.says,
@@ -206,20 +226,23 @@ export function toReading(answer: Answer, masked: Masked, message: string): Seco
     address: address.line1 || address.landmark || address.pincode ? address : null,
     unread: [],
     isSure: answer.understood,
-    hasHiddenWords: masked.hidden.size > 0,
+    hidden: [...masked.hidden.values()].flatMap(wordsOf).filter((word) => !inTheAddress.has(word)),
   };
 }
 
 /**
  * The streets and areas that the model has forgotten: "[W3] विहार" is in the message, and nowhere in its answer.
  * A courier needs them, and the customer reads the address in our question and can still correct it.
- * If the message also says what is wrong or old, the model may have left it out on purpose.
+ * The model may also have left it out on purpose: if the message says what is wrong or old, or if the street stands in
+ * another sentence, as in "MG Road is my office. Home is 12 Church Street".
  */
 function leftOut(message: string, given: Partial<NonNullable<Answer["address"]>>): string[] {
   const placeholders = (text: string) => text.match(/\[W\d+\]/g) ?? [];
   const used = new Set<string>(placeholders(Object.values(given).join(" ")));
-  if (used.size === 0 || plain(message).search(RULED_OUT) >= 0) return [];
-  return (message.match(NAMED_STREET) ?? []).filter((street) => placeholders(street).every((one) => !used.has(one)));
+  const isUsed = (text: string) => placeholders(text).some((one) => used.has(one));
+  if (plain(message).search(RULED_OUT) >= 0) return [];
+  const streets = message.split(/[.!?।]\s/).filter(isUsed).flatMap((sentence) => sentence.match(NAMED_STREET) ?? []);
+  return streets.filter((street) => !isUsed(street));
 }
 
 /** "[W3] विहार", "[W1] वाली गली". */

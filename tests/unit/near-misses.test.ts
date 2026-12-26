@@ -135,7 +135,7 @@ describe("a return cannot be undone", () => {
   const RTO: Question = { ask: "yes_no", offer: [{ action: "rto", reason: "Customer does not want it" }], ours: false, orReturn: false, showAddress: false };
   const ai = (text: string, ...heard: Say[]): SecondReading => ({
     ...{ language: null, says: heard, day: null, slot: null, address: null, unread: [], isSure: true },
-    hasHiddenWords: mask(text).hidden.size > 0,
+    hidden: [...mask(text).hidden.values()],
   });
   const together = (text: string, ...heard: Say[]) => combine(read(text), ai(text, ...heard), RTO);
   /** With words left unread it is no yes, so the agent asks once more. */

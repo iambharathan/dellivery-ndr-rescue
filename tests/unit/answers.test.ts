@@ -69,10 +69,18 @@ eachLanguage("answers to tap, in %s", (language) => {
     const [none] = buttonsOf(chat);
     expect(asks(chat.say(none!))).toBe("yes_no");
   });
+
+  it("says that the house has no number", () => {
+    const street = { en: "Rose Villa, Hill Road", hinglish: "Rose Villa, Hill Road mein rehta hu", hi: "रोज़ विला, हिल रोड", ta: "ரோஸ் வில்லா, ஹில் ரோடு" }[language];
+    const chat = new PureChat({ reasonCode: "ADDRESS_ISSUE", courierRemark: "Address not found" }, language).say(street);
+    expect(asks(chat)).toBe("number");
+    const [none] = buttonsOf(chat);
+    expect(asks(chat.say(none!))).toBe("pincode");
+  });
 });
 
 it("offers nothing to tap where only the customer knows the answer, or nothing was asked", () => {
   const now = new Date("2026-12-25T15:00:00+05:30");
-  for (const ask of ["address", "house", "pincode"] as const) expect(answersFor({ ask }, "en", now)).toEqual([]);
+  for (const ask of ["address", "house", "street", "pincode"] as const) expect(answersFor({ ask }, "en", now)).toEqual([]);
   expect(answersFor(null, "en", now)).toEqual([]);
 });

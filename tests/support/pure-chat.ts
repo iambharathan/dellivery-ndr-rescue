@@ -1,3 +1,4 @@
+import { combine, needsSecondReader, type SecondReading } from "@/agent/combine";
 import { afterWrites, decide, openChat, type Decision, type PincodeCheck, type WriteOutcome } from "@/agent/decide";
 import { type Language } from "@/agent/language";
 import { write } from "@/agent/messages";
@@ -40,6 +41,8 @@ export class PureChat {
   readonly sent: WriteIntent[] = [];
   /** What the TMS says about pincodes. Everything is served by default. */
   pincodes: Record<string, PincodeCheck> = {};
+  /** What the AI makes of a message. Without it, the rules read alone. */
+  secondReader: (text: string) => SecondReading | null = () => null;
   /** The next results of a write, instead of "confirmed". */
   nextOutcomes: Partial<WriteOutcome>[] = [];
 
@@ -55,7 +58,8 @@ export class PureChat {
 
   say(text: string): this {
     const { state, status } = this.last;
-    const reading = read(text, { asked: askedPart(state.question), names: [this.facts.brand, ...this.facts.items] });
+    const rules = read(text, { asked: askedPart(state.question), names: [this.facts.brand, ...this.facts.items] });
+    const reading = combine(rules, needsSecondReader(rules, text) ? this.secondReader(text) : null, state.question);
     this.language = languageFor(reading.language ?? this.language, this.facts.policy);
     const pincode = this.pincodes[reading.address?.pincode ?? ""] ?? "served";
     this.last = decide({ state, status, reading, facts: this.facts, now: this.now, pincode });

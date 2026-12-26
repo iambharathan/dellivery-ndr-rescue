@@ -165,6 +165,18 @@ const TEXTS = {
     hi: () => "आपका घर या फ़्लैट नंबर क्या है, और बिल्डिंग या गली का नाम?",
     ta: () => "உங்கள் வீட்டு எண் அல்லது பிளாட் எண் என்ன? கட்டிடம் அல்லது தெருவின் பெயரையும் சொல்லுங்கள்.",
   },
+  ask_number: {
+    en: () => "What is your house or flat number there? Reply NO if there is none.",
+    hinglish: () => "Wahan aapka ghar ya flat number kya hai? Koi number nahi hai to NAHI likhiye.",
+    hi: () => "वहाँ आपका घर या फ़्लैट नंबर क्या है? कोई नंबर नहीं है तो नहीं लिखिए।",
+    ta: () => "அங்கே உங்கள் வீட்டு எண் அல்லது பிளாட் எண் என்ன? எண் எதுவும் இல்லை என்றால் இல்லை என்று எழுதுங்கள்.",
+  },
+  ask_street: {
+    en: () => "What is the name of your building or street?",
+    hinglish: () => "Aapki building ya gali ka naam kya hai?",
+    hi: () => "आपकी बिल्डिंग या गली का नाम क्या है?",
+    ta: () => "உங்கள் கட்டிடம் அல்லது தெருவின் பெயர் என்ன?",
+  },
   ask_landmark: {
     en: () => "Which landmark is nearby, for example a shop, a school or a temple? Reply NO if there is none.",
     hinglish: () => "Paas mein kaunsa landmark hai, jaise dukaan, school ya mandir? Koi nahi hai to NAHI likhiye.",

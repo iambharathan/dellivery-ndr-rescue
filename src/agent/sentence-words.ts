@@ -28,6 +28,7 @@ const LIST = `
   neighbour neighbours neighbor neighbors watchman write writes writing written wrote
   locked blocked flooded narrow missing allowed allowing far same
   msg msgs mssg messages sms texts notification notifications reminder nope nah dnt dont didnt cancelled
+  add added adding note mention include included including wrong incorrect mistake
 
   batao batata batati bataya bataye bataunga batana bataiye bol bolo bole bolta bolna boliye dekh dekho dekhta dekhiye
   ruk ruko rukiye rukna samajh samjho samjha samjhe puch pucho pucha poocho poocha puchiye milta milte milega mila milna

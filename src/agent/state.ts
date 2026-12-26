@@ -10,8 +10,11 @@ import type { BrandPolicy } from "./policy";
  * customer read and what gets booked can never differ.
  */
 
-/** What an address can lack. Also the question we ask to get it. */
-export const ADDRESS_PARTS = ["address", "house", "landmark", "pincode"] as const;
+/**
+ * What an address can lack. Also the question we ask to get it.
+ * "address" is all of it, and "house" is the number and the street. Who has given one of the two is asked for the other.
+ */
+export const ADDRESS_PARTS = ["address", "house", "number", "street", "landmark", "pincode"] as const;
 export type AddressPart = (typeof ADDRESS_PARTS)[number];
 
 const refusedTimes = z.array(z.object({ date: z.iso.date().nullable(), slot: z.enum(SLOTS).nullable() }));
@@ -44,6 +47,10 @@ export const agentState = z.object({
     address: z
       .object({
         line1: z.string().optional(),
+        /** We ask only once for the number or the street alone. What they do not tell us then, there is not, or we have it. */
+        asked: z.array(z.enum(["number", "street"])).optional(),
+        /** They call this part wrong, and we have not asked for the right one yet. */
+        wrong: z.enum(["number", "landmark", "pincode"]).optional(),
         /** Null: we asked, and there is none. */
         landmark: z.string().nullable().optional(),
         city: z.string().optional(),

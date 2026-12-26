@@ -356,7 +356,7 @@ describe("address problems", () => {
     ["near City Mall, MG Road, 400021", { line1: "Flat 302, Shanti Apartments", landmark: "City Mall, MG Road", pincode: "400021" }],
     // With a house number, or with another pincode, it is another place.
     ["sorry, it is House 14, MG Road, near City Mall", { line1: "House 14, MG Road", landmark: "City Mall", pincode: "400021" }],
-    ["Rose Apartments, MG Road, near City Mall, 400050", { line1: "Rose Apartments, MG Road", landmark: "City Mall", pincode: "400050" }],
+    ["Plot 7, Rose Apartments, MG Road, near City Mall, 400050", { line1: "Plot 7, Rose Apartments, MG Road", landmark: "City Mall", pincode: "400050" }],
   ])("keeps the house when the answer about the landmark names a street too: %s", (answer, expected) => {
     const chat = addressChat().say("Flat 302, Shanti Apartments, 400021");
     expect(says(chat)).toEqual(["landmark"]);

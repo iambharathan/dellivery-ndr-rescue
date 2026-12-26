@@ -1,8 +1,8 @@
 import type { WriteIntent } from "@/tms/types";
+import { addPiece, doorAndStreet, hasHouseNumber, isOnlyADoor, namesARoad } from "./address-line";
 import { cityOfPincode, withoutCity } from "./cities";
 import { isOtherScript } from "./language";
 import type { Part, TextKey } from "./messages";
-import { hasHouseNumber, isOnlyADoor } from "./read-address";
 import type { Choice } from "./policy";
 import type { AddressParts, Reading, Say } from "./reading";
 import {
@@ -416,7 +416,7 @@ function request(turn: Turn) {
   if (has(turn, "pay_cash") && !facts.isCod) return handOver(turn);
   if (has(turn, "pay_online") && !facts.isCod) before.push({ say: facts.paymentLink ? "pay_here" : "link_will_come" });
 
-  const { state, parts } = collect({ ...turn, state: withoutLandmark(turn.state) });
+  const { state, parts } = collect({ ...turn, state: withoutThisPart(turn.state) });
   before.push(...parts);
   if (parts.some((part) => part.say === "bad_pincode" || part.say === "not_served")) {
     return askAgainWith({ ...turn, state }, before, { ask: "pincode" });
@@ -451,6 +451,7 @@ function decline(turn: Turn) {
     case undefined:
       if (facts.booked && isRefused(facts.booked, state.refused)) return askForTheTime(turn);
       return turn.status === "resolved" ? askAgainWith(turn, [], { ask: "change" }) : null;
+    case "number":
     case "landmark":
       return nextStep(turn, collect(turn).state);
     case "day":
@@ -522,7 +523,7 @@ function smallTalk(turn: Turn) {
   if (reading.unread.length > 0) return null;
   const isAnswerless = state.question !== null && state.question.ask !== "yes_no" && has(turn, "yes", "no");
   if (!isAnswerless) return repeat(turn, []);
-  const next = withoutLandmark(state);
+  const next = withoutThisPart(state);
   return next === state ? null : nextStep(turn, next);
 }
 
@@ -530,6 +531,9 @@ function notUnderstood(turn: Turn) {
   if (turn.status !== "open") return repeat(turn, []);
   // Telugu, for example. Asking again does not help.
   if (turn.reading.unread.some(isOtherScript)) return handOver(turn, [{ say: "only_these_languages" }]);
+  // "It has only a name", when we have asked for the house number.
+  const goOn = withoutThisPart(turn.state);
+  if (goOn !== turn.state) return nextStep(turn, goOn);
   const stuck = turn.state.stuck + 1;
   if (stuck >= GIVE_UP_AT) return handOver(turn);
   // "Yes" and something we could not read: the friendlier way to ask again.
@@ -650,6 +654,8 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
   const parts: Part[] = [];
   const draft = { ...state.draft };
   let { addressIssue, addressWrong, refusedPincode } = state;
+  // We have asked for the part that is wrong. Whatever they answer now, we go on.
+  if (draft.address?.wrong && draft.address.wrong === state.question?.ask) draft.address = { ...draft.address, wrong: undefined };
 
   const given = reading.address;
   if (given) {
@@ -667,9 +673,22 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
     // We ask for a landmark once. Any other answer means there is none.
     if (state.question?.ask === "landmark" || has("no_landmark")) address.landmark ??= null;
     draft.address = address;
+    // They have seen the address that we have, and correct one piece of it. So the rest is right.
+    if (state.question?.ask === "yes_no" && state.question.showAddress) [addressIssue, addressWrong] = [null, false];
   } else if (has("address_wrong")) {
-    addressIssue ??= "address";
+    const { wrong = "address" } = reading;
     addressWrong = true;
+    if (draft.address && wrong !== "address") {
+      draft.address = { ...draft.address, wrong };
+    } else if (offers(state.question, "address") && reading.wrong && !has("yes") && !has("address_ok")) {
+      // They see what they have given us, and call it wrong. Then we start again. "This is my new address" is no such word.
+      [addressIssue, draft.address] = ["address", undefined];
+    } else {
+      // Where they see the address on the parcel, and only this part of it is wrong, the rest is right.
+      if (state.question?.ask === "yes_no" && state.question.showAddress) addressIssue = null;
+      const part = wrong === "number" ? "house" : wrong === "address" ? (addressIssue ?? wrong) : wrong;
+      addressIssue = !addressIssue || addressIssue === part ? part : "address";
+    }
   } else if (has("address_ok") && !offers(state.question, "address")) {
     addressIssue = null;
     addressWrong = false;
@@ -678,6 +697,8 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
   // "Which landmark is nearby? Reply NO if there is none." Where nobody doubts the address, it does not matter.
   const hasNoLandmark = has("no_landmark") || (has("no") && state.question?.ask === "landmark");
   if (!given && hasNoLandmark && (draft.address || addressIssue)) draft.address = { ...draft.address, landmark: null };
+  const asked = state.question?.ask;
+  if (draft.address && (asked === "number" || asked === "street")) draft.address = { ...draft.address, asked: [...(draft.address.asked ?? []), asked] };
 
   // What they name now counts. The other half stays, unless the two together are a time that they have refused.
   const date = reading.day ? toDate(reading.day, now) : undefined;
@@ -702,20 +723,24 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
 }
 
 /**
- * They give us the address piece by piece. We know "Flat 302, Shanti Apartments" and ask for a landmark, and they
- * write "behind City Mall, MG Road". That is one more piece, and not a new home without a number.
+ * They give us the address piece by piece, or correct one piece of it. We know "Flat 302, Shanti Apartments" and ask for
+ * a landmark, and they write "behind City Mall, MG Road". That is one more piece, and not a new home without a number.
  */
 function onePieceMore({ draft, question }: AgentState, given: AddressParts, { address: onFile }: Facts): Pick<AddressParts, "line1" | "landmark"> {
   const { line1, landmark, pincode } = given;
-  if (!line1 || hasHouseNumber(line1)) return given;
-  const isSamePlace = !pincode || pincode === (draft.address?.pincode ?? onFile.pincode);
-  if (question?.ask === "landmark" && isSamePlace) return { line1: null, landmark: [landmark, line1].filter(Boolean).join(", ") };
-  if (question?.ask === "pincode") {
-    const known = draft.address?.line1 ?? onFile.line1;
-    if (known.toLowerCase().includes(line1.toLowerCase())) return { line1: null, landmark };
-    if (draft.address?.line1) return { line1: `${known}, ${line1}`, landmark };
+  if (!line1) return given;
+  const known = draft.address;
+  const isWithoutNumber = !hasHouseNumber(line1) && !isOnlyADoor(line1);
+  const isSamePlace = !pincode || pincode === (known?.pincode ?? onFile.pincode);
+  if (question?.ask === "landmark" && isSamePlace && isWithoutNumber) return { line1: null, landmark: [landmark, line1].filter(Boolean).join(", ") };
+  if (known?.line1) {
+    // Another pincode than before, with a street: this is another place.
+    const isAnotherPlace = pincode && known.pincode && pincode !== known.pincode && !isOnlyADoor(line1);
+    return isAnotherPlace ? given : { line1: addPiece(known.line1, line1), landmark };
   }
-  return given;
+  // The street that is on the parcel, once more.
+  const isOnFile = question?.ask === "pincode" && onFile.line1.toLowerCase().includes(line1.toLowerCase());
+  return isOnFile ? { line1: null, landmark } : given;
 }
 
 /** The next question: the missing part of the address, or a read-back of everything we have. */
@@ -738,7 +763,7 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Ruling {
 
   const { draft } = state;
   const changes: WriteIntent[] = [];
-  if (draft.address) changes.push(completeAddress(draft.address, facts));
+  if (draft.address) changes.push(completeAddress(state, facts));
   if (draft.prepaid) changes.push({ action: "prepaid" });
   if (!draft.date && !draft.slot && changes.length === 0) {
     if (facts.booked) return say({ ...turn, state }, [...before, { say: "all_set" }], { status: "resolved", question: null });
@@ -765,11 +790,16 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Ruling {
   return askAgainWith({ ...turn, state }, before, { ...offer(changes, isOurs), showAddress });
 }
 
-/** We have asked for a landmark twice, and they talk about something else. It is useful, but no reason to stop. */
-function withoutLandmark(state: AgentState): AgentState {
+/** We have asked twice, and get no landmark or no house number. Both are useful, but no reason to stop. */
+function withoutThisPart(state: AgentState): AgentState {
   const { question, again, draft } = state;
-  if (question?.ask !== "landmark" || !again?.times || !draft.address) return state;
-  return { ...state, draft: { ...draft, address: { ...draft.address, landmark: null } } };
+  const { address } = draft;
+  if (!again?.times || !address) return state;
+  if (question?.ask === "landmark") return { ...state, draft: { ...draft, address: { ...address, wrong: undefined, landmark: null } } };
+  if (question?.ask === "number") {
+    return { ...state, draft: { ...draft, address: { ...address, wrong: undefined, asked: [...(address.asked ?? []), "number"] } } };
+  }
+  return state;
 }
 
 /** How often we ask for an address before we go another way. */
@@ -782,23 +812,52 @@ function maxAddressAsks({ draft, addressIssue, addressWrong }: AgentState): numb
  * Which part of the address do we still need?
  * A new street needs its own pincode, because the one on file belongs to the old street.
  */
-function missingPart({ draft, addressIssue: issue }: AgentState, { address: onFile }: Facts): AddressPart | null {
+function missingPart(state: AgentState, facts: Facts): AddressPart | null {
+  const { draft, addressIssue: issue } = state;
   const given = draft.address;
   if (!given) return issue;
-  if (!given.line1 && (issue === "address" || issue === "house")) return "house";
-  const needsPincode = issue === "address" || issue === "pincode" || (given.line1 && issue !== "house" && issue !== "landmark");
+  if (given.wrong) return given.wrong;
+  const { line1, asked = [] } = given;
+  const staysThere = keepsStreet(state, facts);
+  if (!line1 && (issue === "address" || issue === "house")) return "house";
+  if (line1 && !staysThere && isOnlyADoor(line1)) return "street";
+  // "3rd Floor, Maple Heights" is good enough, but not if the courier has missed the house number.
+  const hasNumber = line1 && (issue === "house" ? hasHouseNumber(line1) : staysThere || /\d/.test(line1));
+  if (line1 && !hasNumber && !asked.includes("number")) return "number";
+  // The courier misses only the house number, and they write "Flat 5, MG Road": then it is still the same area.
+  const isSameArea = staysThere || ((issue === "house" || issue === "landmark") && !isAnotherCity(given, facts));
+  const needsPincode = issue === "address" || issue === "pincode" || (line1 && !isSameArea);
   if (!given.pincode && needsPincode) return "pincode";
-  const needsLandmark = issue === "landmark" || (given.line1 && !(issue === "house" && onFile.landmark));
+  const needsLandmark = issue === "landmark" || (line1 && !(staysThere && facts.address.landmark));
   if (given.landmark === undefined && needsLandmark) return "landmark";
   return null;
 }
 
-function completeAddress(given: NonNullable<AgentState["draft"]["address"]>, { address: onFile }: Facts): WriteIntent {
-  const isNewStreet = given.line1 !== undefined && !isOnlyADoor(given.line1);
-  const isKnownDoor = given.line1 !== undefined && hasTheSameNumber(given.line1, onFile.line1);
-  const city = (given.pincode && cityOfPincode(given.pincode)) || given.city || onFile.city;
-  // "Flat 302" alone is no address: keep the street we have.
-  const line1 = isNewStreet ? given.line1! : isKnownDoor ? onFile.line1 : [given.line1, onFile.line1].filter(Boolean).join(", ");
+type NewAddress = NonNullable<AgentState["draft"]["address"]>;
+
+/** "Flat 302" alone is no address. Does the street on the parcel complete it? If that may be wrong too, we ask first. */
+function keepsStreet({ draft, addressIssue: issue }: AgentState, facts: Facts): boolean {
+  const { line1, pincode, asked = [] } = draft.address ?? {};
+  if (!line1 || isAnotherCity(draft.address!, facts)) return false;
+  if (isOnlyADoor(line1)) return issue !== "address" || asked.includes("street");
+  // The courier misses the house number, and they write "Lakshmi Nilayam" or "Flat 5, Shanti Apartments".
+  const isSamePincode = !pincode || pincode === facts.address.pincode;
+  return (issue === "house" || issue === "landmark") && isSamePincode && !namesARoad(line1);
+}
+
+/** "Flat 5, MG Road, Bengaluru", for a parcel on its way to Mumbai. */
+function isAnotherCity({ city, pincode }: NewAddress, { address: onFile }: Facts): boolean {
+  const theirs = (pincode && cityOfPincode(pincode)) ?? city;
+  return theirs !== undefined && theirs !== (cityOfPincode(onFile.pincode) ?? onFile.city);
+}
+
+function completeAddress(state: AgentState, facts: Facts): WriteIntent {
+  const { address: onFile } = facts;
+  const given = state.draft.address!;
+  const isNewStreet = given.line1 !== undefined && !keepsStreet(state, facts);
+  // The city belongs to the pincode, so it only changes together with it: never "Bengaluru 400013".
+  const city = given.pincode ? (cityOfPincode(given.pincode) ?? given.city ?? onFile.city) : onFile.city;
+  const line1 = !given.line1 ? onFile.line1 : isNewStreet ? given.line1 : doorAndStreet(given.line1, onFile.line1);
   return {
     action: "address",
     line1: withoutCity(line1, city),
@@ -806,12 +865,6 @@ function completeAddress(given: NonNullable<AgentState["draft"]["address"]>, { a
     city,
     pincode: given.pincode ?? onFile.pincode,
   };
-}
-
-/** "House number is 108", and we have "108, Civil Lines" already. */
-function hasTheSameNumber(door: string, line1: string): boolean {
-  const [number, onFile] = [door, line1.split(",")[0]!].map((text) => text.match(/\d+\p{L}?/giu)?.join(" ").toLowerCase());
-  return number !== undefined && number === onFile;
 }
 
 // --- Small helpers ----------------------------------------------------------------------------------
@@ -928,7 +981,9 @@ function withReason({ courierRemark }: Facts) {
 function sameAddress(typed: AddressParts, offered: Extract<WriteIntent, { action: "address" }>): boolean {
   const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
   const same = (a: string | null, b: string | null) => a === null || plain(a) === plain(b ?? "");
-  return same(typed.line1, offered.line1) && same(typed.landmark, offered.landmark) && same(typed.pincode, offered.pincode);
+  // "Yes, Flat 5" repeats a part of "Flat 5, MG Road".
+  const line1 = typed.line1 && addPiece(offered.line1, typed.line1);
+  return same(line1, offered.line1) && same(typed.landmark, offered.landmark) && same(typed.pincode, offered.pincode);
 }
 
 function idle(state: AgentState): AgentState {

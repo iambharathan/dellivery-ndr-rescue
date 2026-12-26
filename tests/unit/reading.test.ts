@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { detectLanguage, openingLanguage } from "@/agent/language";
 import { read } from "@/agent/read";
-import type { AddressQuestion } from "@/agent/read-address";
+import type { AddressPart } from "@/agent/state";
 import { judge, partAsked } from "../../evals/next-step";
 import { FIRST_SET, SECOND_SET } from "../../evals/our-messages";
 import { PRACTICE } from "../../evals/practice-messages";
 import { gist } from "../../evals/reading";
 import { loadSamples, type Gold } from "../../evals/samples";
 
-const understand = (text: string, asked: AddressQuestion | null = null, names: string[] = []) =>
+const understand = (text: string, asked: AddressPart | null = null, names: string[] = []) =>
   gist(read(text, { asked, names }));
 
 describe("the 300 sample conversations", () => {
@@ -214,6 +214,19 @@ describe("messages that are easy to read wrongly", () => {
   it("keeps the words it does not know, so that nobody takes the message for a plain yes", () => {
     expect(read("yes leave it with the watchman").unread).toEqual(["leave", "watchman"]);
     expect(read("Yes, correct").unread).toEqual([]);
+  });
+});
+
+describe("nothing is wrong", () => {
+  // They all hold a "no" or a "wrong", and mean the opposite. 12 of them were once read as a no.
+  it.each(`nothing to change | no change needed | no changes | no mistakes | no mistake in it | nothing is wrong | nothing wrong in it | no corrections
+    not wrong, it's right | don't change anything | isme kuch galat nahi hai | koi galti nahi hai | kuch change nahi karna | badalne ki zarurat nahi | galat nahi hai
+    कुछ गलत नहीं है | कोई गलती नहीं है | कुछ बदलना नहीं है | बदलने की जरूरत नहीं | எந்த தப்பும் இல்ல | தப்பு எதுவும் இல்ல | மாற்றம் எதுவும் இல்லை
+    thappu edhuvum illa | maatram illai`.split(/[|\n]/).map((text) => text.trim()))("%s", (text) => {
+    const { says } = read(text);
+    expect(says).toContain("address_ok");
+    expect(says).not.toContain("no");
+    expect(says).not.toContain("address_wrong");
   });
 });
 

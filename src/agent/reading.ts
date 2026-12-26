@@ -59,6 +59,8 @@ export interface Reading {
   day: DayRef | null;
   slot: Slot | "any" | null;
   address: AddressParts | null;
+  /** What they call wrong, without the right one: "the landmark is wrong". "address" is all of it. */
+  wrong?: "address" | "number" | "landmark" | "pincode";
   /** Words we could not place. Empty means that every word was understood. */
   unread: string[];
   /** Only from the rules: all days and times in the message, and those that do not suit the customer. */

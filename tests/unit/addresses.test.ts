@@ -162,6 +162,32 @@ describe("an address with a city in it", () => {
   });
 });
 
+describe("a street in another city", () => {
+  // The parcel is on its way to Mumbai, and the courier misses only one part of the address.
+  const onlyMisses = (part: string) => new PureChat({ reasonCode: "ADDRESS_ISSUE", courierRemark: `Address incomplete, ${part} missing` });
+
+  it.each(["house number", "landmark"])("needs its own pincode, also when only the %s was missing", (part) => {
+    for (const text of ["Flat 5, MG Road, Bengaluru", "Flat 5, MG Road, Bangalore, Karnataka", "I have moved to Bangalore, Flat 5, MG Road"]) {
+      const chat = onlyMisses(part).say(text);
+      expect(chat.last.state.question, text).toEqual({ ask: "pincode" });
+      chat.say("560034").say("no landmark");
+      expect(chat.say("yes").sent, text).toEqual([
+        { action: "address", line1: "Flat 5, MG Road", landmark: null, city: "Bengaluru", pincode: "560034" },
+      ]);
+    }
+  });
+
+  it.each(["house number", "landmark"])("in the same city we do not ask for it, when only the %s was missing", (part) => {
+    const chat = onlyMisses(part).say("Flat 5, MG Road, Mumbai").say("no landmark");
+    expect(chat.say("yes").sent).toMatchObject([{ line1: "Flat 5, MG Road", city: "Mumbai", pincode: "400013" }]);
+  });
+
+  it("never writes a city that does not belong to the pincode", () => {
+    const chat = onlyMisses("landmark").say("SBI ATM. We are going to Delhi for two days");
+    expect(chat.text).not.toContain("Delhi 400013");
+  });
+});
+
 describe("when we have asked for the address", () => {
   it.each([
     "the building is locked",

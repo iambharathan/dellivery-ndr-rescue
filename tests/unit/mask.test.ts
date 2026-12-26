@@ -221,6 +221,17 @@ describe("names inside other messages", () => {
   });
 });
 
+// "बस" is "only" or "enough", but in "बस स्टैंड" it is a bus. With only the second word hidden, the landmark was "स्टैंड".
+describe("a bus stand", () => {
+  it.each(["बस स्टैंड", "बस अड्डे के पास", "bus stand"])("is hidden as a whole: %s", (text) => {
+    expect(mask(text, { asked: "landmark" }).text).toMatch(/^\[W1\] \[W2\]/);
+  });
+
+  it("but in 'सही है, बस फ्लैट 15 है' the AI may read it", () => {
+    expect(mask("सही है, बस फ्लैट 15 है").text).toBe("सही है, बस फ्लैट [N1] है");
+  });
+});
+
 describe("words that turn the meaning around", () => {
   // "Us time koi [W1] hoga" once looked like "somebody will be there". It was "koi ni hoga": nobody.
   const NOT = "not no dont nahi nahin nhi ni nai mat mt nahin नहीं नही नी मत ना இல்ல இல்லை வேண்டாம் வேண்டா வேணாம் முடியாது கூடாது illa venam venda vendam mudiyadhu";

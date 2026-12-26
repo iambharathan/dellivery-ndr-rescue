@@ -23,6 +23,8 @@ export interface Masked {
   text: string;
   /** What each placeholder stands for. It never leaves our server. */
   hidden: Map<string, string>;
+  /** The part of the address that we had asked for. */
+  asked: AddressPart | null;
 }
 
 export function mask(
@@ -46,6 +48,8 @@ export function mask(
     // Mani and Rupa are names. After a number they are "o'clock" and "rupees". Das is one too, and "das baje" is ten o'clock.
     if (token.word === "மணி") return before?.number === "time" || NUMBER_WORDS.has(before?.word ?? "");
     if (token.word === "ரூபா") return Boolean(before?.number);
+    // "बस" is "enough". But the "बस" in "बस स्टैंड" is a bus, and belongs to the landmark.
+    if (BUS.has(token.word) && BUS_STOP.has(after?.word ?? "")) return false;
     if (NUMBER_WORDS.has(token.word) && AFTER_A_TIME.has(after?.word ?? "")) return true;
     if (ownWords.has(token.word) || (token.looksLikeAName && !SHORT.has(token.word))) return false;
     return allowed.has(token.word) || isKnownForm(token.word, allowed) || ` ${token.word} `.search(INSULT) >= 0;
@@ -72,7 +76,7 @@ export function mask(
     }
     masked += name;
   }
-  return { text: masked + text.slice(end), hidden };
+  return { text: masked + text.slice(end), hidden, asked };
 }
 
 /** Puts the customer's own words back. Null when the AI has made up a placeholder. */
@@ -218,6 +222,8 @@ const PLACE = list(`road rd street lane marg nagar colony layout enclave extensi
   रोड सडक नगर कॉलोनी मार्ग गली सेक्टर विहार चौक मोहल्ला अपार्टमेंट सोसाइटी लैंडमार्क सामने पीछे बगल नजदीक पिन पिनकोड एड्रेस
   தெரு தெருவில் சாலை ரோடு நகர் காலனி அபார்ட்மெண்ட் முகவரி அட்ரஸ் பின்கோடு லேண்ட்மார்க் அருகில் அருகே எதிரில் எதிர்ல எதிரே பின்புறம்
   பக்கத்தில் பக்கத்துல பக்கத்துலதான் theru salai pakkathula ethirla`);
+const BUS = list("bas बस");
+const BUS_STOP = list("stand adda depot स्टैंड स्टैण्ड स्टॉप अड्डा अड्डे डिपो");
 /** These need a number: "my house is locked" is no address, "house 12" is. */
 const DOOR = list(`flat house home door plot room floor block wing tower building bldg shop office villa makaan makan ghar manzil pata no number
   फ्लैट मकान घर प्लॉट कमरा मंजिल ब्लॉक बिल्डिंग टावर दुकान ऑफिस दफ्तर पता नंबर नम्बर வீடு வீட்டு கதவு எண் நம்பர் மாடி பிளாட் பிளாக் ஆபீஸ் ஆபிஸ்`);
@@ -312,6 +318,8 @@ const SHORT = new Set([...SENTENCE_WORDS, ...TURNS_IT_AROUND, ...DELIVERY_WORDS,
   ரெடி ஸ்லாட் ஸ்லாட்ட லிஸ்ட் கடைசி டைம் ஆஃப் ஆப் அப்டேட் வாட்ஸப் பெல் கேட் இன்னும் எப்ப எப்போ நேத்து நேரம் குட் மார்னிங் நைட்`)]);
 
 const EVERYDAY = new Set([...EVERYDAY_WORDS, ...SHORT]);
+/** "Oops" is one, "Koramangala" is none. */
+export const isEveryday = (word: string): boolean => EVERYDAY.has(word) || isKnownForm(word, EVERYDAY);
 
 /** Nobody is called "useless". With that word hidden, "you are useless, don't bother me" looks like a STOP to the AI. */
 const INSULT = pattern(MEANINGS.filter(([say]) => say === "abuse").map(([, words]) => words).join(","));

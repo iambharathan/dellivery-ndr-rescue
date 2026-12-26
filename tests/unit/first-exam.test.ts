@@ -47,7 +47,7 @@ describe("addresses that the AI has read", () => {
 
   it("are not lost when the AI sees only the complaint", () => {
     const rules = read("पता गलत लिखा है। मकान 22, लेक रोड, सिटी हॉस्पिटल के पास, पिनकोड 110034");
-    const ai = { language: "hi" as const, says: ["address_wrong" as const], day: null, slot: null, address: null, unread: [], isSure: true, hasHiddenWords: false };
+    const ai = { language: "hi" as const, says: ["address_wrong" as const], day: null, slot: null, address: null, unread: [], isSure: true, hidden: [] };
     expect(combine(rules, ai, null).address).toMatchObject({ line1: "मकान 22, लेक रोड", landmark: "सिटी हॉस्पिटल", pincode: "110034" });
   });
 });

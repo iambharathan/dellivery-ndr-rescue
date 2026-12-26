@@ -1,7 +1,8 @@
 import { detectLanguage } from "./language";
 import { findMeaning } from "./meaning";
-import { readAddress, saysThereIsNone, type AddressQuestion } from "./read-address";
+import { readAddress, saysThereIsNone, wrongPartIn } from "./read-address";
 import type { Reading, Say } from "./reading";
+import type { AddressPart } from "./state";
 
 /**
  * Turns one customer message into a `Reading`, with rules only: no AI, no network, no cost.
@@ -16,15 +17,17 @@ export function read(
     names = [],
   }: {
     /** The part of the address we asked for last. */
-    asked?: AddressQuestion | null;
+    asked?: AddressPart | null;
     /** The brand, the product and the customer's name. They are not requests, even if they look like one. */
     names?: string[];
   } = {},
 ): Reading {
   const { address, rest } = readAddress(text, asked);
-  const reading = hear(rest, names, { address, language: detectLanguage(text) });
+  const wrong = address ? undefined : wrongPartIn(text);
+  const reading = { ...hear(rest, names, { address, language: detectLanguage(text) }), ...(wrong && { wrong }) };
   const isRead = reading.says.some((say) => say === "no_landmark" || say === "address_ok" || say === "address_wrong");
-  if (asked === "landmark" && !address && !isRead && saysThereIsNone(text)) return { ...reading, says: including(reading.says, "no") };
+  const mayBeNone = asked === "landmark" || asked === "number";
+  if (mayBeNone && !address && !isRead && saysThereIsNone(text)) return { ...reading, says: including(reading.says, "no") };
   return endsWithYes(text, names) ? { ...reading, says: including(reading.says, "yes"), unread: [], endsWithYes: true } : reading;
 }
 
