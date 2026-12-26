@@ -4,7 +4,7 @@ import { shipments, tmsWrites } from "@/db/schema";
 import { addDays, isSunday, istDate } from "@/lib/ist";
 import { env } from "@/lib/env";
 import { TmsNoAnswer } from "@/tms/errors";
-import { ensureTenant, tmsFor } from "@/tms/tenants";
+import { ownTenant, tmsForTenant } from "@/tms/tenants";
 import { SLOTS, type WriteIntent } from "@/tms/types";
 import { requestWrite } from "@/writes/request";
 import { settle } from "@/writes/settle";
@@ -24,8 +24,8 @@ const parcelCount = Number(process.argv[2] ?? 20);
 const lose = Number(process.env.LOSE ?? 0);
 
 const { db, close } = connect(DATABASE_URL, 10);
-const tenant = await ensureTenant(db, { apiKey: TMS_API_KEY, kind: "own", name: "Dellivery pilot" });
-const tms = tmsFor(db, tenant);
+const tenant = await ownTenant(db, TMS_API_KEY);
+const tms = await tmsForTenant(db, tenant.id);
 
 const today = istDate();
 const dates = [1, 2, 3].map((days) => addDays(today, days)).filter((date) => !isSunday(date));

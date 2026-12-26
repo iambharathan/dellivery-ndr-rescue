@@ -64,6 +64,13 @@
       "when": 1798278749144,
       "tag": "0008_voice_call",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798285262010,
+      "tag": "0009_two_sandboxes",
+      "breakpoints": true
     }
   ]
 }

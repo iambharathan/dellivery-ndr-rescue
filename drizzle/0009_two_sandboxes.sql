@@ -1,0 +1,1 @@
+ALTER TABLE "tenants" ADD COLUMN "tms_base_url" text;

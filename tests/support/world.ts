@@ -68,7 +68,7 @@ export async function createWorld({ ndrs = 0, tms: tmsOptions, timing, limit = N
   const apiKey = tms.createTenant(ndrs);
   const tenant = await ensureTenant(db, { apiKey, kind: "own", name: "test" });
 
-  const tmsSettings = { baseUrl, timing: { ...FAST, ...timing }, limit };
+  const tmsSettings = { addresses: [baseUrl], timing: { ...FAST, ...timing }, limit };
   const client = (lane: Lane = "interactive") => tmsFor(db, tenant, lane, tmsSettings);
 
   return {

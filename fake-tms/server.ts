@@ -90,6 +90,8 @@ export class FakeTms {
   /** Every request that got past the rate limit, for tests that count calls. */
   readonly requests: { method: string; path: string; key: string | null }[] = [];
   rateLimited = 0;
+  /** Requests with a key that this TMS does not know. */
+  strangers = 0;
 
   private readonly tenants = new Map<string, FakeTenant>();
   private readonly server: Server;
@@ -206,7 +208,10 @@ export class FakeTms {
     }
 
     const tenant = this.tenants.get(req.headers.authorization?.replace(/^Bearer /, "") ?? "");
-    if (!tenant) return send(fail(401, "UNAUTHORIZED", "Missing or invalid API key"));
+    if (!tenant) {
+      this.strangers += 1;
+      return send(fail(401, "UNAUTHORIZED", "Missing or invalid API key"));
+    }
 
     const turnAway = (seconds: number) => {
       this.rateLimited += 1;

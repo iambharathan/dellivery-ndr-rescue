@@ -47,6 +47,8 @@ export const tenants = pgTable("tenants", {
   kind: text("kind", { enum: ["own", "eval"] }).notNull(),
   tmsKeyHash: text("tms_key_hash").notNull().unique(),
   tmsKeyEncrypted: text("tms_key_encrypted").notNull(),
+  /** The sandbox that knows this key. Empty until we have asked. See `findAccount` in src/tms/tenants.ts. */
+  tmsBaseUrl: text("tms_base_url"),
   createdAt: at("created_at").notNull().defaultNow(),
   /** When the test hooks were last called with this key. See src/chat/test-runs.ts. */
   lastTestAt: at("last_test_at"),

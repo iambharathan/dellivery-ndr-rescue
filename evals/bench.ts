@@ -36,7 +36,7 @@ export async function withBench<T>({ now, ai = true }: { now: Date; /** False: t
     const limit = { windowMs: 60_000, interactive: 1_000_000, background: 1_000_000 };
     const deps: ChatDeps = {
       db,
-      tmsFor: (tenantId) => tmsForTenant(db, tenantId, "interactive", { baseUrl, limit }),
+      tmsFor: (tenantId) => tmsForTenant(db, tenantId, "interactive", { addresses: [baseUrl], limit }),
       secondReader: ai && apiKey ? secondReader({ db, ask: openAi({ apiKey, model }), dailyLimit: Infinity }) : undefined,
       now: () => now,
     };
