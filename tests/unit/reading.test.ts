@@ -83,7 +83,7 @@ describe("the rules alone, when the AI is down", () => {
     const all = Object.values(PRACTICE).flat();
     const verdicts = all.map(({ text, asked = null, expect }) => ({ text, verdict: judge(read(text, { asked: partAsked(asked) }), expect, asked) }));
     expect(verdicts.filter(({ verdict }) => verdict === "harmful")).toEqual([]);
-    // Not a goal, only a guard against making it worse. For how good the agent really is, see the exams in docs/agent.md.
+    // Not a goal, only a guard against making it worse. For how good the agent really is, see the exams in docs/accuracy.md.
     expect(verdicts.filter(({ verdict }) => verdict === "right").length / all.length).toBeGreaterThan(0.6);
   });
 });
@@ -118,6 +118,31 @@ describe("the wrong person", () => {
     expect(understand("the house number is wrong")).not.toContain("wrong_number");
     expect(understand("pata galat hai")).toBe("address_wrong");
   });
+});
+
+describe("the old address", () => {
+  const STATES = [null, "pincode", "address", "house", "number", "street", "landmark"] as const;
+
+  it.each(`Then deliver to the old address | the old address is fine | use the old address then | no deliver to old address | can you deliver to the old address? | deliver to the address you have
+    change it back to the old address | I'll collect it from my old address | yes, please send it to my previous address only | sorry, my mistake. Keep the original address | deliver it to my old house
+    Toh purane address pe hi bhej do | bhej do purane address pe | purana address hi theek hai | purane wale address pe deliver kar do | nahi, purane address pe hi bhejiye | purana address use karo
+    तो पुराने पते पर ही भेज दीजिए | पुराना पता ही ठीक है | ठीक है, पुराने पते पर ही डिलीवर कर दीजिए | पुराना पता ही रखिए | पहले वाले पते पर भेज दीजिए
+    அப்போ பழைய முகவரிக்கே அனுப்புங்க | பழைய அட்ரஸே போதும் | சரி, பழைய முகவரிக்கே டெலிவரி பண்ணுங்க | இல்ல, பழைய முகவரிக்கே அனுப்பிடுங்க | pazhaya addressku anuppunga`.split(/[|\n]/))(
+    "%s: is where they want it, whatever we have asked, and no address in itself",
+    (text) => {
+      for (const asked of STATES) expect(read(text, { asked })).toMatchObject({ says: expect.arrayContaining(["old_address"]), address: null });
+    },
+  );
+
+  it.each(`don't send it to the old address | That's my old address | the courier went to my old address | why did you send it to the old address? | you sent it to the old address
+    deliver to the new address, not the old address | use the new address instead of the old address | change the old address | I used to live at the old address | no one lives at the old address | the old address is wrong
+    ye purana address hai | purane address pe mat bhejna | purana address hata do | purane address se naye address pe bhej do | purane address pe koi nahi rehta | purana address change kar do
+    ये तो पुराना पता है | पुराने पते पर मत भेजिए | पुराना पता हटा दो | இது பழைய முகவரி | பழைய அட்ரஸ் வேண்டாம் | பழைய முகவரிக்கு அனுப்ப வேண்டாம் | நீங்க பழைய முகவரிக்கு அனுப்பினீங்க | பழைய முகவரிக்கு ஏன் அனுப்புனீங்க`.split(/[|\n]/))(
+    "but not: %s",
+    (text) => {
+      for (const asked of STATES) expect(read(text, { asked }).says).not.toContain("old_address");
+    },
+  );
 });
 
 describe("times that are easy to read wrongly", () => {

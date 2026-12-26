@@ -22,10 +22,16 @@ export function read(
     names?: string[];
   } = {},
 ): Reading {
-  const { address, rest } = readAddress(text, asked);
-  const wrong = address ? undefined : wrongPartIn(text);
-  const reading = { ...hear(rest, names, { address, language: detectLanguage(text) }), ...(wrong && { wrong }) };
-  const isRead = reading.says.some((say) => say === "no_landmark" || say === "address_ok" || say === "address_wrong");
+  const whole = findMeaning(text, names);
+  const isBack = whole.says.has("old_address");
+  // "Purana address use karo": what follows the word "address" is no address this time.
+  const { address, rest } = isBack && whole.unread.length === 0 ? { address: null, rest: text } : readAddress(text, asked);
+  const heard = hear(rest, names, { address, language: detectLanguage(text) });
+  // "Deliver to the old address, near City Mall": as an introduction to an address, such words are not in the rest.
+  if (isBack) heard.says = including(heard.says, "old_address");
+  const wrong = address || isBack ? undefined : wrongPartIn(text);
+  const reading = { ...heard, ...(wrong && { wrong }) };
+  const isRead = reading.says.some((say) => ["no_landmark", "old_address", "address_ok", "address_wrong"].includes(say));
   const mayBeNone = asked === "landmark" || asked === "number";
   if (mayBeNone && !address && !isRead && saysThereIsNone(text)) return { ...reading, says: including(reading.says, "no") };
   return endsWithYes(text, names) ? { ...reading, says: including(reading.says, "yes"), unread: [], endsWithYes: true } : reading;
@@ -74,6 +80,8 @@ export function tidy(heard: Reading, { softYes = false, beginsWithOk = false } =
   if (has("question") && !hasDetails) for (const say of ["deliver", "no"] as const) says.delete(say);
   // "Wrong number, it is 45": they mean the number of the house. "Mil gaya. Flat 302 ...": they have found the address.
   if (address) for (const say of ["address_wrong", "wrong_number", "received"] as const) says.delete(say);
+  // "The new address is wrong, deliver to the old one": they have decided, and there is nothing left to correct.
+  if (has("old_address")) for (const say of ["address_ok", "address_wrong", "change"] as const) says.delete(say);
   // "No? Then give me a discount": the no is part of the bargaining.
   if (has("discount")) says.delete("no");
   // "Yes, but in the evening": now we know what to change.

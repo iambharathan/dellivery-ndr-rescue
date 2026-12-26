@@ -19,6 +19,7 @@ import {
   plain,
   REST_OF_MEANINGS,
   STILL_WELCOME,
+  THE_OLD_ADDRESS,
   TOPICS,
 } from "./words";
 
@@ -44,6 +45,16 @@ const NAMES_NO_LANDMARK = NO_LANDMARK.phrases.map(({ first, between, last }) => 
   const around = `(?:${anyOf(NO_LANDMARK.around)})`;
   return new RegExp(`(?<= )(?:${around} )?(?:${anyOf(first)}) (?:(?:${anyOf(between)}) ){0,4}(?:${anyOf(last)})(?: ${around})?(?= )`, "gu");
 });
+const TO_THE_OLD_ADDRESS = (() => {
+  const { old, address, known, wish, isFine, between } = THE_OLD_ADDRESS;
+  const it = `(?:${anyOf(old)}) (?:${anyOf(address)})`;
+  const small = `(?:(?:${anyOf(between)}) )`;
+  const wishFirst = `(?:${anyOf(wish)}) ${small}{0,6}(?:${it}|${anyOf(known)})`;
+  return new RegExp(`(?<= )(?:${wishFirst}|${it} ${small}{0,5}(?:${anyOf(`${wish}, ${isFine}`)}))(?= )`, "gu");
+})();
+const NOT_THERE = pattern(THE_OLD_ADDRESS.butNot);
+/** But "no need to send it there" and "no one lives there" are no answers. */
+const NO_IN_FRONT = new RegExp(`^ (?:${anyOf(THE_OLD_ADDRESS.noInFront)}) (?!(?:need|one|longer|more) )`, "u");
 const SOMETHING_ELSE = pattern(ABOUT_SOMETHING_ELSE);
 const NOW = { message: pattern(NOT_NOW.message), not: pattern(NOT_NOW.not), time: pattern(NOT_NOW.time), forGood: pattern(NOT_NOW.forGood) };
 const WELCOME = STILL_WELCOME.map(({ enough, welcome }) => ({ enough: pattern(enough), welcome: pattern(welcome) }));
@@ -86,6 +97,7 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
     .filter((clause) => !setAside.includes(clause))
     .map((clause) => forgetThePast(withoutNames(clause, names)))
     .map((clause) => takeOutNoLandmark(clause, (say) => heard.add(say)))
+    .map((clause) => takeOutTheOldAddress(clause, (say) => heard.add(say)))
     // "Is my address right?" asks, and "my address is right" answers.
     .map((clause) => takeOutTheAddress(clause, (say) => heard.add(say === "address_ok" && (isQuestion(clause) || isOneQuestion) ? "question" : say)))
     // "I will tell you tomorrow": that is the day of their answer, not of the delivery.
@@ -207,6 +219,14 @@ function takeOutNoLandmark(clause: string, hear: (say: Say) => void): string {
     if (without !== left) hear("no_landmark");
     return without;
   }, clause);
+}
+
+/** "Then deliver to the old address". Word by word it would be a wish, and a complaint that our address is an old one. */
+function takeOutTheOldAddress(clause: string, hear: (say: Say) => void): string {
+  if (clause.replace(NO_IN_FRONT, " ").search(NOT_THERE) >= 0) return clause;
+  const without = clause.replace(TO_THE_OLD_ADDRESS, GAP);
+  if (without !== clause) hear("old_address");
+  return without;
 }
 
 /** Judgements about the address: they are neither a yes nor a no to anything else. */

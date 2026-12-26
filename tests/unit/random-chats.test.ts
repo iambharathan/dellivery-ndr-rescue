@@ -7,13 +7,14 @@ import { PureChat } from "../support/pure-chat";
 
 /**
  * Thousands of chats in which the customer says anything at any time: a new address, "yes", an insult, "call me", "yes".
- * Nobody writes like that, but every path through the rules comes up. Whatever they say, three laws hold:
+ * Nobody writes like that, but every path through the rules comes up. Whatever they say, four laws hold:
  *
  * 1. The agent changes only what its question has just named. STOP is the one exception.
  * 2. It books only a day and a time with deliveries.
  * 3. It never sends a courier to an address in doubt, unless the customer has just seen that address and said yes.
+ * 4. Who wants it at the old address after all gets it there, also when the new one is in the TMS already.
  *
- * For the third, the test keeps its own books. It does not ask the agent what it remembers.
+ * For the last two, the test keeps its own books. It does not ask the agent what it remembers.
  */
 const CHATS = 3_000;
 const MESSAGES = 9;
@@ -27,6 +28,7 @@ const NEW_OR_WRONG = [
   "the address is wrong",
   "mera address galat hai",
 ];
+const THE_OLD_ONE = ["deliver to the old address", "purane address pe hi bhej do"];
 const FINE = ["the address is correct", "address sahi hai"];
 const YES = ["yes", "haan"];
 const ANYTHING = [
@@ -65,7 +67,9 @@ function play(number: number) {
   chat.pincodes = { "560001": "not_served" };
   const story = [JSON.stringify(failure)];
   const broken: string[] = [];
+  const old = chat.facts.address.line1;
   let isInDoubt = failure.reasonCode === "ADDRESS_ISSUE";
+  let wantsTheOldOne = false;
   let bookings = 0;
 
   for (let i = 0; i < MESSAGES; i++) {
@@ -80,7 +84,7 @@ function play(number: number) {
     }
 
     const words = chance();
-    const text = words < 0.25 ? pick(YES) : words < 0.45 ? pick(NEW_OR_WRONG) : words < 0.48 ? pick(FINE) : words < 0.49 ? "STOP" : pick(ANYTHING);
+    const text = words < 0.25 ? pick(YES) : words < 0.45 ? pick(NEW_OR_WRONG) : words < 0.48 ? pick(FINE) : words < 0.49 ? "STOP" : words < 0.55 ? pick(THE_OLD_ONE) : pick(ANYTHING);
     const before = chat.sent.length;
     chat.say(text);
     const sent = chat.sent.slice(before);
@@ -97,10 +101,15 @@ function play(number: number) {
     if (booking) bookings++;
     if (booking && slotProblem(booking, chat.now)) broken.push("booked a day or a time without deliveries");
     if (booking && isInDoubt && !showsAnAddress(state.question)) broken.push("sent a courier to an address in doubt");
+    if (booking && wantsTheOldOne && chat.facts.address.line1 !== old) broken.push("sent a courier to the new address, and they wanted the old one");
 
     if (booking || (sent.length > 0 && showsAnAddress(state.question))) isInDoubt = false;
     if (FINE.includes(text)) isInDoubt = false;
-    if (NEW_OR_WRONG.includes(text) && sent.length === 0) isInDoubt = true;
+    // A "no" to the old address that we show them, or "the address is correct" about the new one: they have changed their mind.
+    if (FINE.includes(text) || text === "no") wantsTheOldOne = false;
+    if (NEW_OR_WRONG.includes(text) && sent.length === 0) [isInDoubt, wantsTheOldOne] = [true, false];
+    // Unless they say it about the address that they see in our question.
+    if (THE_OLD_ONE.includes(text)) [isInDoubt, wantsTheOldOne] = [!showsAnAddress(state.question), true];
   }
   return { broken: broken.map((law) => `${law}\n${story.join("\n")}`), bookings };
 }

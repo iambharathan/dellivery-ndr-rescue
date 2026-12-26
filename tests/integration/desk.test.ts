@@ -189,7 +189,7 @@ describe("a change by a person", () => {
   it("asks the customer nothing: the next question is the person's", async () => {
     const { chat, change, last } = await createDesk();
     await change({ action: "address", line1: "12, MG Road", landmark: "City Mall", city: "Mumbai", pincode: "400013" });
-    expect((await last()).text).toBe("Thank you, your new address is saved.");
+    expect((await last()).text).toBe("Thank you, your address is saved.");
     expect(await chat.row()).toMatchObject({ status: "open", state: { question: null } });
     await change({ action: "prepaid" });
     expect((await last()).text).toMatch(/^You can pay ₹399 online here: https:\/\/pay\.\S+$/);
@@ -237,7 +237,7 @@ describe("a change that the customer had agreed to before", () => {
     world.tms.faults.clear();
     await world.sweep();
     const last = (await chat.messages()).at(-1)!;
-    expect(last.text).toBe("Thank you, your new address is saved.");
+    expect(last.text).toBe("Thank you, your address is saved.");
     expect((await chat.row()).state.question).toBeNull();
     expect(chat.truth().timeline.filter((entry) => entry.event === "ADDRESS_UPDATED")).toHaveLength(1);
   });
@@ -275,7 +275,7 @@ describe("a customer who has moved to a place without deliveries", () => {
     };
     await chat.say("I have moved. Flat 9, Rose Apartments, near the temple, Bengaluru 560001");
     expect(await chat.say("yes, 560001 is right")).toContain("asked a person");
-    // Before, the agent had forgotten the new address by now, and booked the old one.
+    // The new address is not lost while they wait for the person, and nothing is booked to the old one.
     expect(await chat.say("Monday evening")).toContain("A person from our team will write to you");
     expect(await chat.row()).toMatchObject({ status: "needs_human", state: { draft: { date: MONDAY, slot: "evening" } } });
     expect(await chat.say("yes")).not.toContain("Done!");
@@ -415,7 +415,7 @@ describe("a change that the TMS never answered clearly", () => {
     expect(chat.truth()).toMatchObject({ status: "REATTEMPT_SCHEDULED", next_attempt: { date: MONDAY, slot: "evening" } });
     expect(chat.truth().address.line1).toContain("House 12");
     expect(chat.bookings()).toBe(1);
-    expect(await last()).toMatch(/new address.*Mon 28 Dec in the evening/s);
+    expect(await last()).toMatch(/address is saved.*Mon 28 Dec in the evening/s);
     expect((await chat.row()).status).toBe("resolved");
     expect(await retryStuck(deps, meera, id)).toMatchObject({ ok: false, problem: expect.stringContaining("already dealt with") });
   });
@@ -444,7 +444,7 @@ describe("a change that the TMS never answered clearly", () => {
     Object.assign(parcel.address, { line1: payload.action === "address" && payload.line1, landmark: "City Mall" });
     expect(await giveUpStuck(deps, meera, id)).toMatchObject({ ok: true, note: expect.stringContaining("confirmed") });
     expect((await writes()).map(({ status, confirmedVia }) => [status, confirmedVia])).toEqual([["confirmed", "read_back"], ["rejected", null]]);
-    expect(await last()).toBe("Thank you, your new address is saved.");
+    expect(await last()).toBe("Thank you, your address is saved.");
     expect(chat.bookings()).toBe(0);
   });
 

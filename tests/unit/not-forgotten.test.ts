@@ -7,7 +7,7 @@ import { PureChat } from "../support/pure-chat";
  * What the customer has told us stays until the TMS has it: also when a person is called, when they get angry, or
  * when we talk about the payment in between. And a "yes" to a day is no "yes" to an address that is in doubt.
  *
- * How we found this, late, is told in docs/accuracy.md. See also random-chats.test.ts.
+ * These are the single cases. random-chats.test.ts plays thousands of chats against the same rules.
  */
 
 const MOVED = "I have moved. Flat 5, MG Road, near City Mall, Bengaluru 560034";
@@ -105,6 +105,71 @@ describe("a pincode without deliveries, and they insist on it", () => {
   it("the pincode on the parcel does not take its place, even for a flat in the same street", () => {
     const chat = start().say("Flat 5, 560001").say("Monday evening");
     expect(isAskedFor(chat)).toBe("pincode");
+  });
+});
+
+describe("then deliver to the old address", () => {
+  const OLD = "108, Civil Lines, Mumbai 400013";
+
+  it.each([
+    ["en", TO_AN_UNSERVED_PINCODE, "Then deliver to the old address", "yes"],
+    ["hinglish", "Ghar badal gaya hai. Flat 5, MG Road, City Mall ke paas, Bengaluru 560001", "Toh purane address pe hi bhej do", "haan"],
+    ["hi", "मैं शिफ्ट हो गया हूँ। फ्लैट 5, एमजी रोड, सिटी मॉल के पास, बेंगलुरु 560001", "तो पुराने पते पर ही भेज दीजिए", "हाँ"],
+    ["ta", "வீடு மாறிட்டேன். பிளாட் 5, எம்ஜி ரோடு, சிட்டி மால் அருகில், பெங்களூர் 560001", "அப்போ பழைய முகவரிக்கே அனுப்புங்க", "ஆம்"],
+  ] as const)("after a pincode without deliveries (%s): they see the old address with a day, and one yes is enough", (language, moved, back, yes) => {
+    const chat = start({}, language).say(moved).say(back);
+    expect(chat.sent).toEqual([]);
+    expect(chat.text).toContain(OLD);
+    expect(chat.say(yes).sent).toMatchObject([{ action: "reattempt" }]);
+    expect(chat.last.status).toBe("resolved");
+  });
+
+  it.each([
+    ["with a day of their own", [TO_AN_UNSERVED_PINCODE, "ok, deliver to the old address on Monday evening"]],
+    ["when a person has been called already", [TO_AN_UNSERVED_PINCODE, "yes, 560001 is right", "ok then use the old address", "Monday evening"]],
+    ["when they see the new one read back", [MOVED, "No, deliver to the old address", "Monday evening"]],
+    ["when we ask for a landmark", ["Flat 5, MG Road, Bengaluru 560034", "No, deliver to the old address", "Monday evening"]],
+    ["when we ask for the house number", ["MG Road, Bengaluru 560034", "purana address use karo", "Monday evening"]],
+    ["when they repeat it", [TO_AN_UNSERVED_PINCODE, "to the old address please, deliver it to 108 Civil Lines, 400013", "Monday evening"]],
+  ])("%s", (_, messages) => {
+    const chat = messages.reduce((before, message) => before.say(message), start());
+    expect(chat.sent).toEqual([]);
+    expect(chat.text).toContain(OLD);
+    expect(chat.say("yes").sent.at(-1)).toEqual(MONDAY_EVENING);
+    expect(chat.facts.address).toMatchObject({ line1: "108, Civil Lines", pincode: "400013" });
+  });
+
+  it("they see it before a yes counts, also in answer to a plain question about the day", () => {
+    const chat = start().say("yes, deliver to the old address");
+    expect(chat.sent).toEqual([]);
+    expect(chat.text).toContain(OLD);
+    expect(chat.say("yes, the old address is fine").sent).toHaveLength(1);
+  });
+
+  it("also with an AI that hears a yes in everything", () => {
+    const chat = start().say(TO_AN_UNSERVED_PINCODE);
+    chat.secondReader = () => ({ language: null, says: ["yes"], day: null, slot: null, address: null, unread: [], isSure: true, hidden: [] });
+    expect(chat.say("arre bhaiya chhodiye, purane address pe hi bhej do").sent).toEqual([]);
+    expect(chat.text).toContain(OLD);
+  });
+
+  it("changes it back in the TMS, when the new one is there already", () => {
+    const chat = start().say(MOVED).say("Monday evening").say("yes").say("sorry, please deliver to the old address");
+    expect(chat.sent).toEqual([NEW_ADDRESS, MONDAY_EVENING]);
+    expect(chat.text).toContain(OLD);
+    expect(chat.say("yes").sent.at(-1)).toEqual({ action: "address", line1: "108, Civil Lines", landmark: null, city: "Mumbai", pincode: "400013" });
+    expect(chat.last.status).toBe("resolved");
+  });
+
+  it("shows which address is booked, instead of a mere \"all set\"", () => {
+    const chat = start().say("Monday evening").say("yes").say("deliver to the old address only");
+    expect(chat.text).toContain("Mon 28 Dec in the evening");
+    expect(chat.text).toContain(OLD);
+  });
+
+  it("but the old one with a new landmark is a correction, and is read back as one", () => {
+    const chat = start().say(TO_AN_UNSERVED_PINCODE).say("deliver to the old address, near Ganesh Temple").say("yes");
+    expect(chat.sent).toMatchObject([{ action: "address", line1: "108, Civil Lines", landmark: "Ganesh Temple", pincode: "400013" }]);
   });
 });
 

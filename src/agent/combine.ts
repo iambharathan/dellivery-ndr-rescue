@@ -66,6 +66,8 @@ export function combine(rules: Reading, ai: SecondReading | null, question: Ques
     if (!rules.says.includes("no")) says.delete("no");
     says.add("no_landmark");
   }
+  // The AI's list has no word for "then deliver to the old address". See `tidy` for what it makes of it instead.
+  if (rules.says.includes("old_address")) says.add("old_address");
 
   // "Which landmark is nearby? Reply NO if there is none." The AI hears nothing in "none", or in "only a name".
   const mayBeNone = question?.ask === "landmark" || question?.ask === "number";

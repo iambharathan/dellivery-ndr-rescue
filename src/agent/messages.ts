@@ -260,10 +260,10 @@ const TEXTS = {
     ta: (w) => `${w.amount} பணத்தைத் தயாராக வைத்திருங்கள்.`,
   },
   address_saved: {
-    en: () => "Thank you, your new address is saved.",
-    hinglish: () => "Dhanyavaad, aapka naya address save ho gaya hai.",
-    hi: () => "धन्यवाद, आपका नया पता सेव हो गया है।",
-    ta: () => "நன்றி, உங்கள் புதிய முகவரி பதிவு செய்யப்பட்டது.",
+    en: () => "Thank you, your address is saved.",
+    hinglish: () => "Dhanyavaad, aapka address save ho gaya hai.",
+    hi: () => "धन्यवाद, आपका पता सेव हो गया है।",
+    ta: () => "நன்றி, உங்கள் முகவரி பதிவு செய்யப்பட்டது.",
   },
   pay_here: {
     en: (w) => `You can pay ${w.amount} online here: ${w.link}`,

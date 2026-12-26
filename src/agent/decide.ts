@@ -311,8 +311,9 @@ function agree(turn: Turn) {
   }
 
   const address = question.showAddress ? { addressIssue: null, addressWrong: false } : {};
+  const addressBefore = state.addressBefore ?? (offers(question, "address") ? facts.address : undefined);
   return {
-    state: { ...state, ...address, stuck: 0 },
+    state: { ...state, ...address, addressBefore, stuck: 0 },
     status: turn.status,
     reply: [],
     changes: question.offer.map(withReason(facts)),
@@ -322,13 +323,18 @@ function agree(turn: Turn) {
 function matchesOffer(turn: Turn, question: YesNoQuestion): boolean {
   const { reading, facts, now } = turn;
   const { day, slot, address } = reading;
+  const { addressBefore } = turn.state;
   const find = <A extends WriteIntent["action"]>(action: A) =>
     question.offer.find((c): c is Extract<WriteIntent, { action: A }> => c.action === action);
   const [booking, newAddress, prepaid, rto] = [find("reattempt"), find("address"), find("prepaid"), find("rto")];
 
+  // "Yes, to the old address" is a yes only when that is the one they see in our question.
+  const showsTheOldOne = newAddress ? addressBefore && sameAddress(addressBefore, newAddress) : question.showAddress;
+
   const differs =
     has(turn, "no", "change", "change_when", "change_payment", "not_yet", "address_wrong", "discount", "human", "received") ||
     (has(turn, "no_landmark") && newAddress?.landmark) ||
+    (has(turn, "old_address") && !showsTheOldOne) ||
     (day && toDate(day, now) !== booking?.date) ||
     (slot && slot !== "any" && slot !== booking?.slot) ||
     (slot === "any" && !booking) ||
@@ -382,7 +388,7 @@ function alreadyReceived(turn: Turn) {
 function waitForThem(turn: Turn) {
   const { question } = turn.state;
   if (!has(turn, "not_yet") || hasDetails(turn)) return null;
-  if (has(turn, "return", "pay_online", "pay_cash", "no_cash", "human")) return null;
+  if (has(turn, "return", "pay_online", "pay_cash", "no_cash", "human", "old_address")) return null;
   if (has(turn, "address_wrong") && !askedPart(question)) return null;
   const before = answersFirst(turn);
   return question ? say(turn, [...before, { say: "take_your_time" }], { status: "open" }) : repeat(turn, before);
@@ -409,20 +415,23 @@ function askForAnotherTime(turn: Turn) {
   return isUnclear ? askAgainWith(withoutTime(next), answersFirst(turn), { ask: "change" }) : askForTheTime(next, answersFirst(turn));
 }
 
-/** "But 560001 is right!" It may well be. We cannot deliver there, so asking again would go round in circles. */
+/**
+ * "But 560001 is right!" It may well be. We cannot deliver there, so asking again would go round in circles. "Ok, then
+ * deliver to the old address" is the opposite: they have found a way out themselves.
+ */
 function insistsOnPincode(turn: Turn) {
   const { state, reading } = turn;
   const { question, refusedPincode: refused } = state;
   if (question?.ask !== "pincode" || !refused) return null;
   const typed = reading.address?.pincode;
-  const insists = typed ? typed === refused : has(turn, "yes", "address_ok");
+  const insists = typed ? typed === refused : has(turn, "yes", "address_ok") && !has(turn, "old_address");
   return insists ? handOver({ ...turn, state: collect(turn).state }, [{ say: "not_served", pincode: refused }]) : null;
 }
 
 /** New wishes: collect them, then read them back with the exact date. Nothing is sent to the TMS yet. */
 function request(turn: Turn) {
   const { reading, facts } = turn;
-  const wishes = has(turn, "deliver", "return", "pay_online", "pay_cash", "no_cash", "address_ok", "address_wrong");
+  const wishes = has(turn, "deliver", "return", "pay_online", "pay_cash", "no_cash", "address_ok", "address_wrong", "old_address");
   if (!wishes && !hasDetails(turn)) return null;
   // "Call me", with nothing else to go on, is for a person.
   if (has(turn, "human") && !hasDetails(turn) && !has(turn, "return")) return null;
@@ -680,15 +689,19 @@ function nextBest({ date, slot }: DeliverySlot, { state, now }: AfterWrites): De
 // --- Building the next question ---------------------------------------------------------------------
 
 /** Adds what this message says to what we already know. */
-function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentState; parts: Part[] } {
+function collect({ reading, facts, now, pincode, ...turn }: Turn): { state: AgentState; parts: Part[] } {
   const has = (say: Say) => reading.says.includes(say);
+  const isBack = has("old_address");
+  const state = isBack ? backToTheOldAddress(turn.state, facts) : turn.state;
   const parts: Part[] = [];
   const draft = { ...state.draft };
   let { addressIssue, addressWrong, refusedPincode } = state;
   // We have asked for the part that is wrong. Whatever they answer now, we go on.
   if (draft.address?.wrong && draft.address.wrong === state.question?.ask) draft.address = { ...draft.address, wrong: undefined };
 
-  const given = reading.address;
+  // "To the old address, 108 Civil Lines": they only repeat what is on the parcel.
+  const isRepeated = isBack && reading.address && sameAddress(reading.address, { action: "address", ...facts.address });
+  const given = isRepeated ? null : reading.address;
   if (given) {
     const isElsewhere = isAnotherPlace(state, given);
     const address = isElsewhere ? {} : { ...draft.address };
@@ -705,8 +718,8 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
     // We ask for a landmark once. Any other answer means there is none.
     if (state.question?.ask === "landmark" || has("no_landmark")) address.landmark ??= null;
     draft.address = address;
-    // They have seen the address that we have, and correct one piece of it. So the rest is right.
-    if (state.question?.ask === "yes_no" && state.question.showAddress) [addressIssue, addressWrong] = [null, false];
+    // They have seen the address that we have, or call it the old one, and correct one piece of it. So the rest is right.
+    if (isBack || (state.question?.ask === "yes_no" && state.question.showAddress)) [addressIssue, addressWrong] = [null, false];
   } else if (has("address_wrong")) {
     const { wrong = "address" } = reading;
     addressWrong = true;
@@ -727,7 +740,7 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
   }
   // "Which landmark is nearby? Reply NO if there is none." Where nobody doubts the address, it does not matter.
   const hasNoLandmark = has("no_landmark") || (has("no") && state.question?.ask === "landmark");
-  if (!given && hasNoLandmark && (draft.address || addressIssue)) draft.address = { ...draft.address, landmark: null };
+  if (!given && !isBack && hasNoLandmark && (draft.address || addressIssue)) draft.address = { ...draft.address, landmark: null };
   const asked = state.question?.ask;
   if (draft.address && (asked === "number" || asked === "street")) draft.address = { ...draft.address, asked: [...(draft.address.asked ?? []), asked] };
 
@@ -751,6 +764,21 @@ function collect({ state, reading, facts, now, pincode }: Turn): { state: AgentS
   if (has("pay_cash")) draft.prepaid = undefined;
   if (has("pay_cash") && offers(state.question, "prepaid")) parts.push({ say: "cash_is_fine" });
   return { state: { ...state, draft, addressIssue, addressWrong, refusedPincode, stuck: 0 }, parts };
+}
+
+/**
+ * "Then deliver to the old address": what they gave us in its place is off. Our next question shows them the old one,
+ * and nothing is booked before their yes to that. If this chat has changed the address in the TMS already, we change
+ * it back, in the same way as any new address.
+ */
+function backToTheOldAddress(state: AgentState, { address: current }: Facts): AgentState {
+  const { question, addressBefore: old, draft } = state;
+  const settled = { ...state, refusedPincode: undefined, addressWrong: false, addressAsks: 1 };
+  if (old && !sameAddress(old, { action: "address", ...current })) {
+    return { ...settled, addressIssue: null, draft: { ...draft, address: { ...old, asked: ["number", "street"] } } };
+  }
+  const hasSeenIt = question?.ask === "yes_no" && question.showAddress;
+  return { ...settled, addressIssue: hasSeenIt ? null : "address", draft: { ...draft, address: undefined } };
 }
 
 /** Another street with another pincode. The landmark that we know is not near it, and the flat is not theirs. */
@@ -804,8 +832,12 @@ function nextStep(turn: Turn, state: AgentState, before: Part[] = []): Ruling {
   if (draft.address) changes.push(completeAddress(state, facts));
   if (draft.prepaid) changes.push({ action: "prepaid" });
   if (!draft.date && !draft.slot && changes.length === 0) {
-    if (facts.booked) return say({ ...turn, state }, [...before, { say: "all_set" }], { status: "resolved", question: null });
-    return askAgainWith({ ...turn, state }, before, { ...suggestion(turn), showAddress });
+    const { booked } = facts;
+    // It is booked, and they want it at "the old address". They should see which one we have before we say "all set".
+    const showsBooking = booked && showAddress && has(turn, "old_address");
+    if (booked && !showsBooking) return say({ ...turn, state }, [...before, { say: "all_set" }], { status: "resolved", question: null });
+    const next = booked ? offer([{ action: "reattempt", ...booked }], false) : suggestion(turn);
+    return askAgainWith({ ...turn, state }, before, { ...next, showAddress });
   }
 
   let isOurs = false;
@@ -938,7 +970,7 @@ function answersFirst(turn: Turn): Part[] {
 }
 
 function wantsDelivery(turn: Turn): boolean {
-  return has(turn, "deliver") || turn.reading.day !== null || turn.reading.slot !== null;
+  return has(turn, "deliver", "old_address") || turn.reading.day !== null || turn.reading.slot !== null;
 }
 
 function offer(changes: WriteIntent[], ours: boolean, orReturn = false): YesNoQuestion {

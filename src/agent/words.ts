@@ -527,6 +527,43 @@ export const NO_LANDMARK = {
   around: `${NEAR_MY_HOME}, ${PAAS_MEIN}, ${HERE}`,
 };
 
+/**
+ * "Then deliver to the old address", "purane address pe hi bhej do", "பழைய முகவரிக்கே அனுப்புங்க": a wish and the old
+ * address, in either order, with only small words between them. A "not" turns it around, and "why did you send it to
+ * the old address?" is no wish. Then we leave the sentence alone.
+ */
+export const THE_OLD_ADDRESS = {
+  old: `old, older, previous, earlier, former, original, existing, registered, first, purana, purani, purane, puraana, puraane, purana wala, purane wale, pehle wala, pehle wale, pahle wala, pahle wale,
+    pichla, pichle, pichhla, pichhle, पुराना, पुराने, पुरानी, पुराना वाला, पुराने वाले, पहले वाला, पहले वाले, पिछला, पिछले,
+    பழைய, முந்தைய, முன்னாடி இருந்த, முன்னாடி குடுத்த, முதல்ல குடுத்த, முதலில் கொடுத்த, pazhaya, palaya, pazhya, pazhaiya`,
+  address: `address*, adress*, addres, addr, location, place, home, house, flat, pata, pate, ghar, पता, पते, एड्रेस*, घर, முகவரி*, அட்ரஸ*, அட்ரெஸ*, வீட்டு*`,
+  /** Other names for it, behind a wish. */
+  known: `address you have, address you already have, address on file, address on record, address on the order, address on my order, address in the order,
+    address on the parcel, address on the package, address i gave before, address i gave earlier, address i gave first`,
+  wish: `deliver, send, bring, ship, give, use, keep, take, drop, leave, come, go with, go back, stick, continue, proceed, prefer, want, need, collect, pick, receive, get, make,
+    change it back, change back, change it to, change to, switch, switch back, revert, am, be, live, stay, living, staying,
+    bhej do, bhejdo, bhejo, bhej de, bhej dena, bhej dijiye, bhej dijiyega, bhej dein, bhejiye, bhejiyega, bhejna, bhijwa do, bhijwa dijiye, de do, dedo, de dena, de dijiye, dijiye,
+    le aao, le aana, lao, laao, aa jao, aao, aana, aaiye, rakho, rakh do, rakhna, rakhiye, rehne do, rahne do, chahiye, kar do, kardo, karo, kar dijiye, kar dena, karna, karwa do, hoon, hu, hun, rahunga, rahungi,
+    भेज दो, भेजो, भेज दे, भेज देना, भेज दीजिए, भेज दीजिये, भेज दीजिएगा, भेज दें, भेजिए, भेजिये, भेजना, भिजवा दो, भिजवा दीजिए, दे दो, दे देना, दे दीजिए, दीजिए, डिलीवर,
+    ले आओ, ले आइए, ले आना, लाओ, आ जाओ, आ जाइए, आओ, आइए, आना, रखो, रख दो, रखिए, रहने दो, रहने दीजिए, चाहिए, कर दो, करो, कर दीजिए, कर दीजिये, कर देना, करना, करवा दो, हूं, रहूंगा, रहूंगी,
+    அனுப்பு, அனுப்புங்க, அனுப்புங்கள், அனுப்பிடு, அனுப்பிடுங்க, அனுப்பிடுங்கள், அனுப்பிருங்க, அனுப்பி விடுங்க, அனுப்பி விடுங்கள், அனுப்பிவிடுங்கள், அனுப்பி வைங்க, அனுப்பி வையுங்கள், அனுப்பலாம், அனுப்பவும், அனுப்ப முடியுமா,
+    கொடுங்க, குடுங்க, கொடுங்கள், கொடுத்திடுங்க, குடுத்துடுங்க, கொடுத்து விடுங்கள், கொடுத்துவிடுங்கள், பண்ணு, பண்ணுங்க, பண்ணுங்கள், பண்ணிடுங்க, பண்ணலாம், செய்யுங்க, செய்யுங்கள், செய்யவும், செய்யலாம், செய்து விடுங்கள்,
+    கொண்டு வாங்க, கொண்டு வாருங்கள், வாங்க, வாருங்கள், வரலாம், வரவும், வேணும், வேண்டும், இருக்கேன், இருக்கிறேன், இருப்பேன், வைங்க, இருக்கட்டும்,
+    anuppu, anuppunga, anupunga, anuppungal, anupidunga, anuppidunga, anuppi vidunga, kudunga, kodunga, pannu, pannunga, panunga, pannidunga, pannalam, vaanga, vanga, vendum, venum, iruken, irukken, irukkattum`,
+  isFine: `fine, ok, okay, okey, good, correct, right, works, will do, enough, only, itself, please, pls, plz,
+    theek hai, thik hai, theek h, thik h, theek rahega, thik rahega, sahi hai, sahi rahega, hi sahi, hi theek, chalega, chal jayega, ok hai,
+    ठीक है, ठीक रहेगा, सही है, सही रहेगा, ही सही, ही ठीक, चलेगा, चल जाएगा, ओके, போதும், சரி, சரிதான், ஓகே, ஓகேதான், பரவாயில்லை, தான், podhum, pothum, seri, sari, seridhan, dhan, thaan`,
+  between: `it, this, that, the, a, my, our, me, us, to, at, in, on, for, from, up, with, is, will, be, should, would, still, same, just, only, itself, also, back, again, then, now, please, pls, plz,
+    parcel, package, packet, order, product, item, delivery, courier, one, there,
+    pe, par, pr, per, ko, ka, ke, ki, mein, mai, se, hi, toh, bhi, ab, abhi, phir, fir, wapas, mera, mere, meri, apne, apna, usi, wahi, ye, yeh, wo, woh, isko, ise, sirf, bas, hai, h, main, aap,
+    पर, पे, को, का, के, की, में, से, ही, तो, भी, अब, अभी, फिर, वापस, मेरा, मेरे, मेरी, अपने, उसी, वही, ये, यह, वो, वह, इसको, इसे, सिर्फ, बस, है, पार्सल, ऑर्डर, डिलीवरी, कृपया, प्लीज, मैं, आप,
+    அந்த, அதே, என், என்னோட, எங்க, இதை, அதை, அங்கேயே, அப்படியே, தான், மட்டும், பார்சல*, ஆர்டர*, டெலிவரி, இப்போ, திரும்ப, தயவுசெய்து, ப்ளீஸ், நான், la, laye, ku, ke, dhan, thaan, mattum, andha, adhe`,
+  butNot: `not, dont, doesnt, didnt, isnt, wont, cant, cannot, never, no, used to, why, did, mat, nahi*, nahin*, nhi*, na, naa, kyun, kyu, kyon,
+    नहीं*, नही*, मत, ना, क्यों*, வேண்டாம்*, வேணாம்*, இல்ல*, இல்லை*, ஏன்*, vendam*, venam*, illa*`,
+  /** "No, deliver to the old address": this "no" is the answer to our question. */
+  noInFront: `no, nope, nah, nahi, nahin, nhi, नहीं, नही, இல்ல, இல்லை, வேண்டாம், வேணாம், illa, vendam, venam`,
+};
+
 /** A whole answer in Tamil: "don't want" and "no" in one. See `answerOnly` in meaning.ts. */
 export const A_BARE_NO = `வேண்டாம், வேணாம், வேண்டாங்க, வேணாங்க, vendam, vendaam, venam, venaam, venda, vendamnga, venanga`;
 

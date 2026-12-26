@@ -66,6 +66,8 @@ export const agentState = z.object({
   addressWrong: z.boolean(),
   /** The last pincode that we had to refuse. A customer who insists on it needs a person. */
   refusedPincode: z.string().optional(),
+  /** The address on the parcel before this chat has changed it, for "deliver to the old address after all". */
+  addressBefore: z.object({ line1: z.string(), landmark: z.string().nullable(), city: z.string(), pincode: z.string() }).optional(),
   /** How often we have asked for the address. */
   addressAsks: z.number().int(),
   question: question.nullable(),
