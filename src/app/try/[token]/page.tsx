@@ -6,6 +6,7 @@ import { Timeline } from "@/app/ui/timeline";
 import { loadCustomerChat, parcelOf } from "@/chat/customer";
 import { db } from "@/db/client";
 import { env } from "@/lib/env";
+import { policyText } from "@/ops/labels";
 import { isByAPerson, loadStory, type StoryEntry } from "@/ops/story";
 import { IDEAS } from "../ideas";
 import { REASONS } from "../reasons";
@@ -22,8 +23,9 @@ export default async function TryPage({ params }: PageProps<"/try/[token]">) {
   const [chat, story] = await Promise.all([loadCustomerChat(db(), shipmentId), loadStory(db(), shipmentId)]);
   // The timeline is for the team. Only here, where nothing is about a real customer, may everybody see it.
   if (!chat || story?.chat?.channel !== "demo") notFound();
-  const { shipment, failure, entries } = story;
+  const { shipment, failure, entries, policy } = story;
   const reason = REASONS.find(({ code }) => code === failure?.reasonCode)?.text;
+  const ownSettings = policyText(policy);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4 sm:px-6 lg:h-dvh lg:min-h-[36rem] lg:flex-none">
@@ -33,6 +35,7 @@ export default async function TryPage({ params }: PageProps<"/try/[token]">) {
           <p className="text-sm text-muted">
             You ordered a {shipment.items.map((item) => item.name).join(", ")} from {shipment.brand} for ₹{shipment.codAmount.toLocaleString("en-IN")}.
             {reason && ` The delivery failed: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}.`}
+            {ownSettings && ` What ${shipment.brand} wants from the agent: ${ownSettings.charAt(0).toLowerCase()}${ownSettings.slice(1)}.`}
           </p>
         </div>
         <nav className="flex gap-5 text-sm">

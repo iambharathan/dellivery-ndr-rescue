@@ -11,11 +11,12 @@ export default async function OpsLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <header className="border-b border-line bg-card">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 whitespace-nowrap sm:gap-6 sm:px-6">
-          <Link href="/shipments" className="font-semibold tracking-tight max-sm:hidden">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 whitespace-nowrap sm:h-14 sm:px-6 sm:py-0">
+          <Link href="/shipments" className="font-semibold tracking-tight">
             NDR Rescue
           </Link>
-          <nav className="flex gap-3 text-[13px] sm:gap-6 sm:text-sm">
+          {/* On a phone, a line of its own. */}
+          <nav className="flex gap-5 text-sm max-sm:order-last max-sm:w-full sm:gap-6">
             <NavLink href="/shipments">
               Conversations
               {waiting > 0 && (
@@ -28,12 +29,14 @@ export default async function OpsLayout({ children }: LayoutProps<"/">) {
               )}
             </NavLink>
             <NavLink href="/numbers">Numbers</NavLink>
-            <Link href="/" className="text-muted hover:text-ink">
+            <NavLink href="/accuracy">Accuracy</NavLink>
+            <NavLink href="/brands">Brands</NavLink>
+            <Link href="/" className="text-muted hover:text-ink max-sm:hidden">
               Test delivery
             </Link>
           </nav>
-          <form action={signOut} className="ml-auto flex items-center gap-3 text-[13px] text-muted sm:text-sm">
-            <span className="max-sm:hidden">{user.username}</span>
+          <form action={signOut} className="ml-auto flex items-center gap-3 text-sm text-muted">
+            <span>{user.username}</span>
             <button className="cursor-pointer underline underline-offset-4 hover:text-ink">Sign out</button>
           </form>
         </div>
