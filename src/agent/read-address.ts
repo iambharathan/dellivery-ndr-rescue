@@ -39,6 +39,10 @@ export function readAddress(
         rest.push(piece);
         continue;
       }
+      if (TELLS_ABOUT_IT.test(piece) && !/\d/.test(piece)) {
+        rest.push(piece);
+        continue;
+      }
       const found = takeLandmark(piece);
       if (found) parts.landmark ??= found.landmark;
       const place = withoutLeadIn(found ? found.before : piece);
@@ -111,9 +115,10 @@ function takePincode(text: string, asked: AddressQuestion | null): { pincode: st
 const BEFORE_IT =
   /^(.*?)(?:^|\s)(?:near(?:\s+(?:to|by))?|nearby|opp(?:osite)?\.?(?:\s+to)?|behind|besides?|next\s+to|adjacent\s+to|in\s+front\s+of|(?:nearest\s+)?land\s?mark(?:\s+(?:is|hai|है))?|लैंडमार्क(?:\s+है)?|லேண்ட்மார்க்)[\s:.–-]+(.+)$/iu;
 const AFTER_IT = [
-  /^(.+?)\s+(?:ke|ki|k)\s+(?:paas|pas|pass|samne|saamne|piche|peeche|pichhe|peechhe|bagal|side|najdeek|nazdeek|nazdik)\b(?:\s+(?:hi|hai|mein|me|wala|wali))*\s*(.*)$/iu,
-  /^(.+?)\s+के\s+(?:पास|सामने|पीछे|बगल|नजदीक|नज़दीक)(?:\s+(?:ही|है|में))*\s*(.*)$/u,
+  /^(.+?)\s+(?:ke|ki|k)\s+(?:paas|pas|pass|samne|saamne|aage|piche|peeche|pichhe|peechhe|bagal|side|najdeek|nazdeek|nazdik)\b(?:\s+(?:hi|hai|mein|me|wala|wali))*\s*(.*)$/iu,
+  /^(.+?)\s+के\s+(?:पास|सामने|आगे|पीछे|बगल|नजदीक|नज़दीक)(?:\s+(?:ही|है|में))*\s*(.*)$/u,
   /^(.+?)\s*(?:அருகில்|அருகே|எதிரில்|எதிரே|பின்புறம்|பின்னால்|பக்கத்தில்|பக்கத்துல)\s*(.*)$/u,
+  /^(?!.*(?:வர|மதிய|மாலை|காலை|சாயங்கால|மணி))(.+?)\s+(?:பின்னாடி|முன்னாடி|எதிர்ல|எதிரில|பக்கத்தில|கிட்ட)(?![\p{L}\p{M}])\s*(.*)$/u,
 ];
 /** "There is an SBI ATM nearby", "paas mein SBI ATM hai", "பக்கத்துல Hanuman temple இருக்கு": nearby what? Their home. */
 const NEARBY = [
@@ -207,10 +212,21 @@ function isAboutAPlace(sentence: string): boolean {
   return /\d/.test(sentence) && PLACE_WORD.test(sentence);
 }
 
+const THE_WORD_ADDRESS = "(?:address|adress|addres|addr|pata|पता|एड्रेस|முகவரி|அட்ரஸ்)(?![\\p{L}\\p{M}])";
+/** "Address mein galti hai": a sentence about the address, and no part of it. */
+const TELLS_ABOUT_IT = new RegExp(
+  `(?<![\\p{L}\\p{M}])${THE_WORD_ADDRESS}\\s+(?:mein|me|mai|ka|ki|ke|ko|has|had|was|got|not|nahi|bhi|to|toh|thoda|में|का|की|के|को|भी|तो|नहीं|थोड़ा|கொஞ்சம்)(?![\\p{L}\\p{M}])`,
+  "iu",
+);
+/** "Naya address likh lo: ...", "note down my address ...". */
+const NOTE_IT =
+  "likh\\s*(?:lo|lijiye|lena|do)|likho|likhiye|note\\s+(?:karo|kar\\s*lo|kijiye|kar\\s+lijiye|kar\\s+lena|down)|raha|as\\s+follows|लिख\\s+(?:लो|लीजिए)|लिखो|लिखिए|नोट\\s+(?:करो|कर\\s+लो|कीजिए|कर\\s+लीजिए)|रहा" +
+  "|எழுதிக்கோங்க|எழுதிக்குங்க|குறிச்சுக்கோங்க|குறிச்சுக்குங்க|நோட்\\s+பண்ணுங்க|நோட்\\s+பண்ணிக்கோங்க|இதுதான்|இதோ";
+
 /** "My correct address is ...", "It is ...", "Please deliver to ...": the way into an address. */
 const LEAD_IN = new RegExp(
   [
-    "^(?:[\\p{L}\\p{M}']+\\s+){0,4}?(?:address|adress|addres|addr|pata|पता|एड्रेस|முகவரி|அட்ரஸ்)(?![\\p{L}\\p{M}])(?:\\s*(?:is|hai|ye|yeh|है|यह|இது|:|-|=))*\\s*",
+    `^(?:[\\p{L}\\p{M}']+\\s+){0,4}?${THE_WORD_ADDRESS}(?:\\s*(?:is|hai|ye|yeh|है|यह|இது|${NOTE_IT}|:|-|=))*\\s*`,
     "^(?:actually\\s+)?(?:(?:it|this|that)\\s+(?:is|should\\s+be|must\\s+be)|its|it['’]s|yeh\\s+hai|ye\\s+hai|यह\\s+है|இது)\\s+",
     "^(?:the\\s+)?(?:correct|right|new|full)(?:\\s+one)?\\s*(?:is|:|-)\\s*",
     "^(?:my|our|the)\\s+(?:house|flat|door|plot|home)\\s+(?:(?:no|number)\\.?\\s*)?(?:is|:|-)\\s*(?=.*\\d)",
@@ -222,11 +238,15 @@ const LEAD_IN = new RegExp(
   "iu",
 );
 
-/** "Address galat tha: Flat 302", "Sorry, the right one: 12 MG Road". But not "house no: 45". */
-const UP_TO_THE_COLON = /^(?=[^:\d]*(?:address|adress|addr|pata|right|correct|sahi|write|note|likh|लिख|எழுதி|पता|एड्रेस|सही|முகவரி|அட்ரஸ்|சரியான))(?![^:]*(?:house|flat|door|plot|no\.?|number|मकान|फ्लैट|नंबर)\s*:)[^:\d]{1,60}:\s*(?=\S)/iu;
+/** "Address galat tha: Flat 302", "Deliver to my office instead: 5th Floor ...". But not "house no: 45". */
+const UP_TO_THE_COLON = /^(?=[^:\d]*(?:address|adress|addr|pata|right|correct|sahi|write|note|likh|deliver|send|bhej|instead|new one|here|yahan|yaha|लिख|எழுதி|पता|एड्रेस|सही|भेज|यहां|यहाँ|முகவரி|அட்ரஸ்|சரியான|அனுப்பு|டெலிவரி|இங்க))(?![^:]*(?:house|flat|door|plot|no\.?|number|मकान|फ्लैट|नंबर)\s*:)[^:\d]{1,60}:\s*(?=\S)/iu;
+
+/** "Now B-204", "ab B-204": they have moved. But "AB 12" is a block. */
+const SINCE_THEY_MOVED = /^(?:[Nn]ow|[Cc]urrently|[Aa]b|[Aa]bhi|अब|अभी|இப்போ|இப்போது|இப்ப)\s+(?=\S)/u;
 
 export function withoutLeadIn(piece: string): string {
-  let place = piece.replace(UP_TO_THE_COLON, "");
+  // "Send it to Sunrise Apartments: flat 12": there the place itself stands before the colon.
+  let place = piece.replace(UP_TO_THE_COLON, (intro) => (PLACE_WORD.test(intro) ? intro : "")).replace(SINCE_THEY_MOVED, "");
   for (let i = 0; i < 2; i++) place = place.replace(LEAD_IN, "").replace(/^[\s:=–-]+/, "");
   return clean(place.replace(I_LIVE_THERE, ""));
 }

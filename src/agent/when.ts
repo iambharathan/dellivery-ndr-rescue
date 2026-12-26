@@ -21,7 +21,7 @@ const SLOT_WORDS: [Slot | "any", string][] = [
   ],
   [
     "morning",
-    `morning*, mrng*, mrning*, morng*, mornin, moring*, forenoon, before noon, before lunch, before afternoon, subah*, subha, subhah, subhaa, suba, subh, subeh*, savere*, sawere*,
+    `morning*, mrng*, mrning*, morng*, mornin, moring*, forenoon, first half, 1st half, pehle half, pahle half, फर्स्ट हाफ, पहले हाफ, ஃபர்ஸ்ட் ஹாஃப்*, முதல் பாதி*, before noon, before lunch, before afternoon, subah*, subha, subhah, subhaa, suba, subh, subeh*, savere*, sawere*,
      dopahar se pehle*, dopahar se pahle*, dopahar ke pehle*, dophar se pehle*, dupahar se pehle*, lunch se pehle*,
      सुबह*, सुभह*, सवेरे*, दोपहर से पहले*, दोपहर के पहले*, लंच से पहले*, मॉर्निंग*, मोर्निंग*,
      காலை, காலையில*, காலைல*, காலைதான்*, காலைக்கு*, மதியம் முன்*, மதியத்துக்கு முன்*, மதியத்திற்கு முன்*, லஞ்சுக்கு முன்*, மார்னிங்*,
@@ -29,7 +29,7 @@ const SLOT_WORDS: [Slot | "any", string][] = [
   ],
   [
     "afternoon",
-    `afternoon*, aftrnoon*, aftnoon*, aftn, aftnn, aftrnn, noon, midday, mid day, lunch time, lunchtime, after lunch, before evening, lunch ke baad*, shaam se pehle*, sham se pehle*,
+    `afternoon*, second half, 2nd half, doosre half, dusre half, सेकंड हाफ, दूसरे हाफ, செகண்ட் ஹாஃப்*, இரண்டாம் பாதி*, aftrnoon*, aftnoon*, aftn, aftnn, aftrnn, noon, midday, mid day, lunch time, lunchtime, after lunch, before evening, lunch ke baad*, shaam se pehle*, sham se pehle*,
      लंच के बाद*, शाम से पहले*, சாயங்காலத்துக்கு முன்*, மாலைக்கு முன்*, dopahar*, dopehar*, dopeher*, dophar*, dupahar*, dopher*,
      दोपहर*, दुपहर*, आफ्टरनून*, மதியம்*, மதியத்தில*, மதியத்துல*, மதியான*, மத்தியான*, பிற்பகல்*, ஆஃப்டர்நூன்*, ஆப்டர்நூன்*, madhiyam*, mathiyam*, matiyam*,
      madhiyan*, mathiyan*, madhyan*, mathyan*, madhiyaan*, mathiyaan*, madhyaan*, mathyaan*`,
@@ -93,7 +93,7 @@ const MAYBE_PAST = pattern(`kal, parso*, aaj*, today, कल, परसों*, 
 const YESTERDAY = pattern(`day before yesterday, yesterday*, last week*, last time*, pichhli baar*, पिछली बार*, நேற்று*, நேத்து*`);
 
 const NUMBER_WORDS: Record<string, number> = {
-  ...{ one: 1, two: 2, three: 3, four: 4, five: 5, ek: 1, do: 2, teen: 3, char: 4, paanch: 5 },
+  ...{ one: 1, two: 2, "a couple of": 2, "couple of": 2, three: 3, four: 4, five: 5, ek: 1, do: 2, teen: 3, char: 4, paanch: 5, oru: 1, rendu: 2, moonu: 3 },
   ...{ एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, ஒரு: 1, இரண்டு: 2, ரெண்டு: 2, மூன்று: 3, மூணு: 3 },
 };
 const NUMBER = `(\\d{1,2}|${Object.keys(NUMBER_WORDS).join("|")})`;
@@ -115,7 +115,7 @@ const MONTHS = [
 const MONTH = `(${MONTHS.flat().join("|")})`;
 const monthNumber = (name = "") => MONTHS.findIndex((names) => names.includes(name)) + 1;
 
-const NOT_A_DATE = "(?! (?:time|floor|attempt|cross|main|street|stage|phase|block|baar))";
+const NOT_A_DATE = "(?! (?:time|floor|attempt|cross|main|street|stage|phase|block|baar|half))";
 /** What people hang on the number: "29th", "29ஆம் தேதி", "29க்கு". */
 const TH = "(?:st|nd|rd|th|ஆம்|ம்|க்கு|ல)?(?: தேதி[^ ]*)?";
 /** Written dates and counted days: the pattern, and what its groups mean. */
@@ -129,7 +129,11 @@ const DATES: [string, (groups: string[]) => DayRef | null][] = [
   ["(\\d{1,2}) (?:tarikh|tareekh|तारीख)", ([d]) => onDate(d, null)],
   ["(\\d{1,2}) (?:ko|को)", ([d]) => onDate(d, null)],
   [`(?:in|after) ${NUMBER} days?`, ([n]) => inDays(n)],
-  [`${NUMBER} (?:days? later|din baad|din bad|din ke baad|दिन बाद|दिन के बाद|நாள்[^ ]* (?:கழித்து|பிறகு))`, ([n]) => inDays(n)],
+  [
+    `(?!do day )${NUMBER} (?:days? (?:later|after|from now)|din (?:baad|bad|ke baad|ke bad|mein|me)|दिन (?:बाद|के बाद|में)` +
+      "|நாள்[^ ]* (?:கழித்து|கழிச்சு|கழிச்சி|பிறகு|அப்புறம்|அப்பறம்)|நாளைக்கு (?:பிறகு|அப்புறம்|அப்பறம்)|naal[^ ]* (?:kazhi|kali|aprm|apram|appuram)[^ ]*)",
+    ([n]) => inDays(n),
+  ],
 ];
 const DATE_PATTERNS = DATES.map(([source, meaning]) => [new RegExp(`(?<= )(?:${source})(?= )`, "gu"), meaning] as const);
 
@@ -145,9 +149,15 @@ function inDays(count = ""): DayRef {
 const HALF = "(am|pm|baje|bje|बजे|மணி[^ ]*|mani|mani[ky]+u|oclock|o clock)";
 const AFTER_IT = "ke baad|ke bad|k baad|k bad|के बाद|மேல்|மேல|பிறகு|அப்புறம்|mela|mel|apram|aprm|appuram";
 const UNTIL_IT = "ke pehle|ke pahle|se pehle|se pahle|k pehle|k pahle|tak|से पहले|के पहले|तक|முன்[^ ]*|குள்ள[^ ]*|வரை[^ ]*|munnadi|munadi|kulla|varaikkum|varaikum";
-/** "6 pm", "after 6 pm", "between 4 and 6 pm", "12 baje se pehle". Minutes are gone by now: see `clausesOf`. */
+/** "Between 10 and 12", "10 to 1", "4 se 6 baje ke beech". Not "2 to 3 days". */
+const FROM_TO = new RegExp(
+  `(?<= )(?:between |from )?(\\d{1,2}) ?${HALF}? (?:to|and|till|until|se|aur|से|और|முதல்) (\\d{1,2})(?: ?${HALF})?(?: (?:(?:ke|k|के) (?:beech|bich|bech|beach|बीच)[^ ]*|குள்ள[^ ]*))?` +
+    "(?= )(?! (?:days?|din|दिन|நாள்[^ ]*|weeks?|hours?|hrs?|ghante|घंटे|minutes?|mins?|times|baar|people|log|rs|rupees|rupaye) )",
+  "gu",
+);
+/** "6 pm", "after 6 pm", "12 baje se pehle". Minutes are gone by now: see `clausesOf`. */
 const CLOCK = new RegExp(
-  `(?<= )(?:(between |from )?(\\d{1,2}) (to|and|se|till) )?(?:(at|after|around|before|by|till|until) )?(\\d{1,2}) ?${HALF}(?: (?:(${UNTIL_IT})|${AFTER_IT}))?(?= )`,
+  `(?<= )(?:(at|after|around|before|by|till|until) )?(\\d{1,2}) ?${HALF}(?: (?:(${UNTIL_IT})|${AFTER_IT}))?(?= )`,
   "gu",
 );
 const BARE_CLOCK = /(?<= )(at|after|around|before|by|till|until) (\d{1,2})(?= )/gu;
@@ -280,7 +290,8 @@ export function readWhen(said: string): When {
     const time = isEnd ? start - 1 : start;
     return time < 12 ? "morning" : time < 16 ? "afternoon" : "evening";
   };
-  take(byTheClock, CLOCK, ([, start, , before, hour, half, until]) => at(hour!, half!, Boolean(start || until) || isUntil(before)));
+  take(byTheClock, FROM_TO, ([start, half, end, endHalf]) => between([start!, half], [end!, endHalf]));
+  take(byTheClock, CLOCK, ([before, hour, half, until]) => at(hour!, half!, Boolean(until) || isUntil(before)));
   take(byTheClock, BARE_CLOCK, ([before, hour]) => at(hour!, "", isUntil(before)));
   take(byTheClock, CLOCK_WITHOUT_BAJE, ([hour, until]) => at(hour!, "", Boolean(until)));
   if (slots.length === 0) slots.push(...byTheClock);
@@ -302,6 +313,17 @@ function choose(days: Found<DayRef>[], slots: Found<Slot | "any">[], said: strin
     if (closest) return { day: day.is, slot: closest.is };
   }
   return { day: inOrder[0]?.is ?? null, slot: times[0]?.is ?? null };
+}
+
+/** The slot that the middle falls into: "10 to 12" is the morning, and "2 to 5" the afternoon. "9 to 5" is all day. */
+function between([start, startHalf]: [string, string?], [end, endHalf = ""]: [string, string?]): Slot | "any" | null {
+  const until = to24(Number(end), endHalf);
+  // "4 to 6 pm" begins at 4 PM, but "10 to 12 pm" does not begin at night.
+  const from = [startHalf ?? endHalf, startHalf ?? ""].map((half) => to24(Number(start), half)).find((hour) => hour !== null && until !== null && hour < until);
+  if (from === undefined || from === null || until === null) return null;
+  if (until - from > 6) return "any";
+  const middle = (from + until) / 2;
+  return middle < 12 ? "morning" : middle < 16.5 ? "afternoon" : "evening";
 }
 
 /** Nobody expects a courier at 3 AM: without am or pm, 1 to 7 is in the afternoon or evening. */

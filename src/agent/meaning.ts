@@ -5,6 +5,7 @@ import {
   ABOUT_SOMETHING_ELSE,
   ABOUT_THE_ADDRESS,
   anyOf,
+  ASKING,
   BARE_STOP,
   FIRST_WORDS_OF_A_YES,
   MAY_STAND_NEXT_TO_A_TOPIC,
@@ -27,7 +28,14 @@ const TOPIC = TOPICS.map(([say, list]) => [say, pattern(list)] as const);
 const NEXT_TO_A_TOPIC = pattern(MAY_STAND_NEXT_TO_A_TOPIC);
 const STOP = pattern(BARE_STOP);
 const BARE_NO = pattern(A_BARE_NO);
-const OK_FIRST = new RegExp(`^ (?:${anyOf(FIRST_WORDS_OF_A_YES)}) `, "u");
+const A_YES = pattern([...MEANINGS, ...REST_OF_MEANINGS].filter(([say]) => say === "yes" || say === "fine").map(([, list]) => list).join(","));
+const ASKS = new RegExp(
+  `(?<= )(?:${anyOf(ASKING.words)})(?= )|^ (?:(?:${anyOf(ASKING.before)}) )*(?:${anyOf(ASKING.first)}) | (?:${anyOf(ASKING.last)}) $`,
+  "u",
+);
+const ASKS_NOTHING = pattern(ASKING.butNot);
+/** "Great, tomorrow morning". But "great service" is no yes, and often no praise either. */
+const OK_FIRST = new RegExp(`^ (?:${anyOf(FIRST_WORDS_OF_A_YES)}) (?!(?:service|job|work|company) )`, "u");
 const NEXT_TO_STOP = pattern(MAY_STAND_NEXT_TO_STOP);
 const STOP_IN_OTHER_WORDS = NO_MORE_MESSAGES.map(
   ({ first, between, last }) => new RegExp(` (?:${anyOf(first)}) (?:(?:${anyOf(between)}) ){0,6}(?:${anyOf(last)}) `, "u"),
@@ -42,10 +50,10 @@ const WELCOME = STILL_WELCOME.map(({ enough, welcome }) => ({ enough: pattern(en
 const UNWELCOME = pattern(NOT_WELCOME);
 const WILL_TELL_US = pattern(MEANINGS.find(([say]) => say === "not_yet")![1]);
 const THE_ADDRESS = (() => {
-  const { address, between, isRight, isWrong, not } = ABOUT_THE_ADDRESS;
+  const { address, between, isRight, putItRight, isWrong, not } = ABOUT_THE_ADDRESS;
   return new RegExp(
     `(?<= )(?:${anyOf(address)}) (?:(?:${anyOf(between)}) ){0,8}?(?:(?<notBefore>${anyOf(not)}) (?:(?:at all|the|a) )*)?` +
-      `(?:(?<right>${anyOf(isRight)})|(?<wrong>${anyOf(isWrong)}))(?: (?<notAfter>${anyOf(not)}))?(?= )`,
+      `(?:(?<fix>(?:${anyOf(isRight)}) (?:${anyOf(putItRight)}))|(?<right>${anyOf(isRight)})|(?<wrong>${anyOf(isWrong)}))(?: (?<notAfter>${anyOf(not)}))?(?= )`,
     "gu",
   );
 })();
@@ -71,21 +79,29 @@ export interface Meaning {
 export function findMeaning(text: string, names: string[] = []): Meaning {
   const heard = new Set<string>();
   const all = clausesOf(text);
+  const isOneQuestion = all.length === 1 && /[?？]\s*$/.test(text);
   // "Don't message me before 6" is no STOP, but we cannot do much with it either. So it counts as unread.
   const setAside = all.filter((clause) => isOnlyNotNow(clause) || isOnlyNotThat(clause, all));
   const clauses = all
     .filter((clause) => !setAside.includes(clause))
     .map((clause) => forgetThePast(withoutNames(clause, names)))
     .map((clause) => takeOutNoLandmark(clause, (say) => heard.add(say)))
-    .map((clause) => takeOutTheAddress(clause, (say) => heard.add(say)))
+    // "Is my address right?" asks, and "my address is right" answers.
+    .map((clause) => takeOutTheAddress(clause, (say) => heard.add(say === "address_ok" && (isQuestion(clause) || isOneQuestion) ? "question" : say)))
     // "I will tell you tomorrow": that is the day of their answer, not of the delivery.
     .map((clause) => (clause.search(WILL_TELL_US) >= 0 ? readWhen(clause).text : clause));
+  /** "Theek karo": put it right, or go ahead? Such words count as not understood. */
+  const unsure: string[] = [];
   const takeOut = (left: string, lists: typeof FIRST | typeof REST) =>
-    lists.reduce((before, [say, phrases]) => {
-      const after = before.replace(phrases, GAP);
-      if (after !== before) heard.add(say);
-      return after;
-    }, left);
+    lists.reduce(
+      (before, [say, phrases]) =>
+        before.replace(phrases, (words) => {
+          if (say === "unsure") unsure.push(words);
+          else heard.add(say);
+          return GAP;
+        }),
+      left,
+    );
 
   const wanted = clauses.map(dropRuledOut);
   const refused = wanted.flatMap((clause) => clause.refused);
@@ -101,10 +117,11 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
   if (heard.has("opt_out") || clauses.some(isBareStop) || clauses.some(isStopInOtherWords)) {
     return { says: new Set(["opt_out"]), softYes: false, beginsWithOk: false, day: null, slot: null, unread: [], times };
   }
+  if (heard.delete("cash") && !heard.has("pay_online")) heard.add("pay_cash");
   // "Kal nahi", and no other day: a no to the day we asked about.
   if (refused.length > 0 && !day && !slot) heard.add("no");
 
-  let unread = [left, ...setAside].join(" ").split(/[ |·]+/).filter(Boolean);
+  let unread = [left, ...setAside, ...unsure].join(" ").split(/[ |·]+/).filter(Boolean);
   // "Call me please", and nothing else. "Call me before you come" says more than that, and is for the courier.
   const isOnlyCall = unread.length > 0 && unread.every((word) => CALL.test(word)) && !day && !slot;
   if (isOnlyCall && [...heard].every((say) => ["thanks", "ignore"].includes(say)) && !PAST_CALL.test(text)) {
@@ -117,15 +134,16 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
     heard.add(topic);
     unread = [];
   }
-  // "Yes?", "theek hai kya?": they ask, they do not agree. "Yes, can you call before you come?" does.
-  const onlyYes = [...heard].every((say) => ["yes", "fine", "thanks", "ignore"].includes(say));
-  if (onlyYes && !day && !slot && unread.length === 0 && ASKS_BACK.test(text)) {
-    for (const say of ["yes", "fine"]) if (heard.delete(say)) heard.add("question");
+  const asks = asksBack(text, clauses, { heard, isAllRead: unread.length === 0 && !day && !slot });
+  const agrees = ["yes", "fine"].filter((say) => heard.has(say));
+  if (asks && agrees.length > 0) {
+    for (const say of agrees) heard.delete(say);
+    if (!day && !slot) heard.add("question");
   }
   return {
     says: new Set([...heard].filter((say): say is Say => say !== "ignore" && say !== "fine")),
     softYes: heard.has("fine"),
-    beginsWithOk: OK_FIRST.test(all[0] ?? "") && !/[?？]/.test(text),
+    beginsWithOk: OK_FIRST.test(all[0] ?? "") && unsure.length === 0 && !/[?？]/.test(text),
     day,
     slot,
     unread,
@@ -169,7 +187,18 @@ const CALL = /^(?:call|callback|phone|ring|कॉल|फोन|फ़ोन|க�
 /** "Did you call me?", "I got a call": about a call in the past, and no wish for one. */
 const PAST_CALL = /\b(?:did|any|got|gets?|received|missed)\b/i;
 
-const ASKS_BACK = /[?？]\s*$|(?<![\p{L}\p{M}])(?:kya|kyaa|क्या)(?![\p{L}\p{M}])/iu;
+const isQuestion = (clause: string) => ASKS.test(clause.replace(ASKS_NOTHING, GAP));
+
+/**
+ * "Yes?", "how do I confirm", "theek hai kya": they ask, they do not agree. "Yes, can you call before you come?" does:
+ * its yes stands in a part of its own.
+ */
+function asksBack(text: string, clauses: string[], { heard, isAllRead }: { heard: Set<string>; isAllRead: boolean }): boolean {
+  const saysNothingBut = (says: string[]) => [...heard].every((say) => says.includes(say));
+  if (isAllRead && saysNothingBut(["yes", "fine", "thanks", "ignore"]) && /[?？]\s*$/.test(text)) return true;
+  const agreeing = clauses.filter((clause) => clause.search(A_YES) >= 0);
+  return saysNothingBut(["yes", "fine", "thanks", "ignore", "question", "deliver"]) && agreeing.length > 0 && agreeing.every(isQuestion);
+}
 
 /** "There is no landmark here" is no "no" to "shall we come tomorrow?". */
 function takeOutNoLandmark(clause: string, hear: (say: Say) => void): string {
@@ -190,12 +219,49 @@ function takeOutTheAddress(clause: string, hear: (say: Say) => void): string {
   });
 }
 
+/** "Gyarah baje", "साढ़े चार बजे", "பத்து மணி", "after five": the clock rules want digits. */
+const HOURS = new Map(
+  [
+    "one ek dedh एक डेढ़ डेढ ஒரு ஒன்னு oru onnu",
+    "two do dhai दो ढाई ரெண்டு இரண்டு rendu",
+    "three teen तीन மூணு மூன்று moonu",
+    "four char chaar चार நாலு நான்கு naalu",
+    "five paanch panch पांच पाँच அஞ்சு ஐந்து anju",
+    "six chhe chhah छह छः छे ஆறு aaru",
+    "seven saat सात ஏழு ezhu",
+    "eight aath आठ எட்டு ettu",
+    "nine nau नौ ஒன்பது ஒம்பது ombadhu",
+    "ten das dus दस பத்து pathu",
+    "eleven gyarah gyara ग्यारह பதினொன்று பதினோரு பதினொரு padhinoru",
+    "twelve barah baarah बारह பன்னிரண்டு பன்னிரெண்டு பன்னெண்டு pannendu",
+  ].flatMap((words, i) => words.split(" ").map((word) => [word, i + 1] as const)),
+);
+const HOUR = [...HOURS.keys()].join("|");
+const ENGLISH_HOUR = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve";
+const HOUR_BEFORE_BAJE = new RegExp(
+  `(?<![\\p{L}\\p{M}])(?:(?:saadhe|sadhe|sava|साढ़े|साढे|सवा)\\s+)?(${HOUR})(?=\\s*(?:(?:baje|bje|बजे|mani|manikku|o['’]?\\s?clock|am|pm)(?![\\p{L}\\p{M}])|மணி)(?!\\s+(?:நேர|neram)))`,
+  "giu",
+);
+const HOUR_AFTER_AT = new RegExp(
+  `(?<=\\b(?:at|after|around|before|by|till|until|between|from)\\s+)(${ENGLISH_HOUR})(?:(\\s+(?:and|to|till)\\s+)(${ENGLISH_HOUR}))?\\b(?!\\s+(?:\\w+\\s+)?(?:days?|weeks?|months?|hours?|hrs?|mins?|minutes?|attempts?|times?|people|persons?|of|more|calls?)\\b)`,
+  "gi",
+);
+const hour = (word = "") => String(HOURS.get(word.toLowerCase()) ?? word);
+
 /** One plain string per part of a sentence. "Nahi, chahiye" must not become "nahi chahiye". */
 function clausesOf(text: string): string[] {
   return text
+    .replace(HOUR_BEFORE_BAJE, (_, word: string) => hour(word))
+    .replace(HOUR_AFTER_AT, (_, from: string, to = "", until = "") => `${hour(from)}${to}${until && hour(until)}`)
     .replace(/\b([ap])\.\s?m\b\.?/gi, "$1m") // p.m.
+    .replace(/(?<=[a-z] )h(?![\w.\-/]|\s*(?:no\b|\d))/g, "hai") // "theek h", but not "h no 78"
+    .replace(/\bb4\b/gi, "before")
+    .replace(/(?<!\d)(\d+)\s?%/g, (_, number: string) => (number === "100" ? "100 percent" : "percent"))
+    .replace(/(?:(?:₹|\brs\.?|\binr)\s?)?\b\d+\s?(?:₹|rs\.?|rupees|rupaye|\/-)?\s?off\b/gi, "percent off") // "₹200 off"
     .replace(/(\d{1,2}):\d{2}/g, "$1") // 5:30 pm
     .replace(/(?<![\d/])(?!24\/7)(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?(?![\d/])/g, "$1 month$2") // 28/12
+    // "28-12" is a date, and "10-12" a time.
+    .replace(/(?<![\d-])(\d{1,2})\s?[-–]\s?(\d{1,2})(?:-\d{2,4})?(?![\d-])/g, (_, a: string, b: string) => `${a} ${Number(a) > 12 ? "month" : "to "}${b}`)
     .replace(/\b(my|mera|mere|apna|apne|house|flat|door|phone|mobile) no\b\.?/gi, "$1 number")
     .replace(/\btom(?= (?:morning|mrng|mrning|morng|noon|afternoon|aftn|evening|evng|eve|night|by|at|after|before|around|pls|plz|please|only|itself)\b)/gi, "tomorrow")
     .replace(/(?<=\b(?:come|deliver|deliver it|send it|by|on|for|till) )tom\b/gi, "tomorrow")
@@ -204,6 +270,8 @@ function clausesOf(text: string): string[] {
     .map(plain)
     // "Thanks ji", "hello ji": after another word it is only polite. Alone or in front it is a yes: "ji", "ji bhej do".
     .map((clause) => clause.replace(/(?<=\S) (?:ji|jee|जी)(?= )/gu, ""))
+    // "Bhej do na", "theek hai na yaar": at the end it only asks nicely. In "na", "mat aana" and "haan ya na" it is a no.
+    .map((clause) => clause.replace(/(?<=\S)(?<! (?:na|ya|या)) (?:na|naa|ना)(?=(?: (?:please|pls|plz|yaar|yar|bhai|bhaiya|sir|प्लीज|यार|भाई|सर))* $)/u, ""))
     .filter((clause) => clause.trim() !== "");
 }
 
