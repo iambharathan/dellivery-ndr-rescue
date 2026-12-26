@@ -84,6 +84,22 @@ describe("the health of the parts", () => {
     expect((await check()).alarms).toEqual([]);
   });
 
+  it("keeps the alarm for as long as somebody goes on trying in vain", async () => {
+    const { db, check, jobRan, tenant, ago } = await createHealth();
+    await jobRan();
+    const call = { tenantId: tenant.id, route: "/v1/shipments/{awb}/reattempt", attempt: 1, latencyMs: 90, waitedMs: 0 };
+    // After the first minutes the job tries only once in ten minutes, so ten failures take a while.
+    for (const minutes of [95, 85, 75, 65, 55, 45, 35, 25, 15, 5]) {
+      await db.insert(tmsCalls).values({ ...call, method: "POST", outcome: "no_answer", httpStatus: 500, detail: "INTERNAL", at: ago(minutes) });
+    }
+    await db.insert(tmsCalls).values({ ...call, method: "GET", outcome: "ok", httpStatus: 200 });
+    expect((await check()).alarms).toEqual([expect.stringContaining("our last 10 attempts to change something have failed")]);
+
+    // Nobody has tried for a while, so nobody knows.
+    await db.update(tmsCalls).set({ at: sql`${tmsCalls.at} - interval '11 minutes'` });
+    expect((await check()).alarms).toEqual([]);
+  });
+
   it("raises the alarm when changes wait too long, or when the TMS refuses our own key", async () => {
     const { db, check, jobRan, start, tms, tenant, ago } = await createHealth();
     await jobRan();

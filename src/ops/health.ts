@@ -79,15 +79,17 @@ export async function checkHealth(db: Db, { hasScheduler, hasTmsKey, hasAiKey }:
 /**
  * Did the TMS leave all our last calls unanswered? The changes are looked at on their own: on 26 December 2026 the
  * sandbox answered every question, but saved nothing any more.
+ *
+ * Only the newest call has to be fresh. The job tries an old change once in ten minutes, so ten failures take a while.
  */
 async function hasOnlyFailed(db: Db, which: "calls" | "changes"): Promise<boolean> {
   const last = await db
-    .select({ outcome: tmsCalls.outcome })
+    .select({ outcome: tmsCalls.outcome, isFresh: sql<boolean>`${tmsCalls.at} > ${minutesAgo(15)}` })
     .from(tmsCalls)
-    .where(and(gte(tmsCalls.at, minutesAgo(15)), which === "changes" ? eq(tmsCalls.method, "POST") : undefined))
+    .where(which === "changes" ? eq(tmsCalls.method, "POST") : undefined)
     .orderBy(desc(tmsCalls.id))
     .limit(SILENT.tms);
-  return last.length === SILENT.tms && last.every(({ outcome }) => outcome === "no_answer");
+  return last.length === SILENT.tms && last[0]!.isFresh && last.every(({ outcome }) => outcome === "no_answer");
 }
 
 const n = z.coerce.number();
