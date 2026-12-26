@@ -6,7 +6,7 @@ import { PureChat } from "../support/pure-chat";
 
 /** Visitors send these with one tap. They have to work also when the AI is not there, so here it is not. */
 describe.each(LANGUAGES)("the messages to try in %s", (language) => {
-  const [evening, address, discount, back, person, stop] = IDEAS[language] as [string, string, string, string, string, string];
+  const [evening, address, pincode, discount, back, person, stop] = IDEAS[language] as [string, string, string, string, string, string, string];
   const answer = (idea: string) => {
     const { last, sent } = new PureChat({ reasonCode: "CUSTOMER_NOT_REACHABLE" }, language).say(idea);
     return { ...last, sent };
@@ -16,6 +16,15 @@ describe.each(LANGUAGES)("the messages to try in %s", (language) => {
     expect(answer(evening).state.question).toMatchObject({ offer: [{ action: "reattempt", date: "2026-12-26", slot: "evening" }] }));
   it("give an address in an area that the TMS does not serve", () => {
     expect(read(address).address).toMatchObject({ line1: expect.stringMatching(/302/), pincode: "560001" });
+  });
+  it("then a pincode that it does serve", () => {
+    const chat = new PureChat({ reasonCode: "ADDRESS_ISSUE" }, language);
+    chat.pincodes["560001"] = "not_served";
+    chat.say(address).say(pincode);
+    expect(chat.last.state.question).toEqual({ ask: "landmark" });
+    expect(chat.say("no").say("yes").sent).toMatchObject([
+      { action: "address", line1: expect.stringMatching(/302/), landmark: null, city: "Bengaluru", pincode: "560034" },
+    ]);
   });
   it("ask for a discount, and get none", () => {
     expect(read(discount).says).toContain("discount");
