@@ -9,7 +9,15 @@ import { conversations, messages, ndrEvents, shipments, tenants, timelineEvents,
  */
 
 export type StoryEntry = { id: string; at: Date } & (
-  | { type: "message"; sender: "customer" | "agent" | "ops"; text: string; reading: Reading | null; rule: string | null }
+  | {
+      type: "message";
+      sender: "customer" | "agent" | "ops";
+      text: string;
+      reading: Reading | null;
+      /** Our own rules, or the AI where the rules could not read it to the end. */
+      readBy: "rules" | "ai" | null;
+      rule: string | null;
+    }
   | { type: "event"; kind: string; summary: string }
   | { type: "call"; call: typeof tmsCalls.$inferSelect }
 );
@@ -47,8 +55,12 @@ export async function loadStory(db: Db, shipmentId: string) {
     const base = { id: `event-${event.id}`, at: event.at };
     const message = messageOf.get(event.data.message_id as number);
     if (!message) return { order, entry: { ...base, type: "event", kind: event.kind, summary: event.summary } };
-    const { reading = null, rule = null } = (message.trace ?? {}) as { reading?: Reading; rule?: string };
-    return { order, entry: { ...base, type: "message", sender: message.sender, text: message.text, reading, rule } };
+    const { reading = null, readBy = null, rule = null } = (message.trace ?? {}) as {
+      reading?: Reading;
+      readBy?: "rules" | "ai";
+      rule?: string;
+    };
+    return { order, entry: { ...base, type: "message", sender: message.sender, text: message.text, reading, readBy, rule } };
   });
   const sent = calls.map(({ call, order }): { order: number; entry: StoryEntry } => ({
     order,

@@ -169,7 +169,8 @@ function Entry({ entry }: { entry: StoryEntry }) {
           </p>
           {entry.reading && (
             <p className="text-xs leading-5 text-muted">
-              Understood: {heard(entry.reading).join(" · ") || "nothing"}. Rule: {entry.rule}.
+              {entry.readBy === "ai" ? "Understood with AI" : "Understood"}: {heard(entry.reading).join(" · ") || "nothing"}. Rule:{" "}
+              {entry.rule}.
             </p>
           )}
         </div>
