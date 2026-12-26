@@ -1,7 +1,18 @@
-import { and, asc, desc, eq, ilike, inArray, ne, sql, type Column } from "drizzle-orm";
-import type { Reading } from "@/agent/reading";
+import { and, asc, desc, eq, inArray, sql, type Column } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { conversations, messages, ndrEvents, shipments, tenants, timelineEvents, tmsCalls } from "@/db/schema";
+import {
+  aiCalls,
+  conversations,
+  messages,
+  ndrEvents,
+  opsUsers,
+  shipments,
+  timelineEvents,
+  tmsCalls,
+  type AiCall,
+  type Message,
+  type Trace,
+} from "@/db/schema";
 
 /**
  * The whole story of one parcel, in order: what the courier reported, every chat message and why the
@@ -9,18 +20,13 @@ import { conversations, messages, ndrEvents, shipments, tenants, timelineEvents,
  */
 
 export type StoryEntry = { id: string; at: Date } & (
-  | {
-      type: "message";
-      sender: "customer" | "agent" | "ops";
-      text: string;
-      reading: Reading | null;
-      /** Our own rules, or the AI where the rules could not read it to the end. */
-      readBy: "rules" | "ai" | null;
-      rule: string | null;
-    }
-  | { type: "event"; kind: string; summary: string }
+  | { type: "message"; sender: Message["sender"]; text: string; trace: Trace; /** What the AI was asked about it, if it was. */ ai: AiCall | null }
+  | { type: "event"; kind: string; actor: string; summary: string }
   | { type: "call"; call: typeof tmsCalls.$inferSelect }
 );
+
+/** Everything else is done by the agent, told by the TMS, or comes from the script that plays customers in the sandbox. */
+export const isByAPerson = ({ actor }: { actor: string }) => !["agent", "tms", "script"].includes(actor);
 
 /**
  * Postgres times have microseconds, JavaScript dates only milliseconds. A TMS call and its
@@ -33,16 +39,21 @@ export async function loadStory(db: Db, shipmentId: string) {
   if (!shipment) return null;
 
   const chatIds = db.select({ id: conversations.id }).from(conversations).where(eq(conversations.shipmentId, shipmentId));
-  const [tenant, failures, chats, events, said, calls] = await Promise.all([
-    db.query.tenants.findFirst({ where: eq(tenants.id, shipment.tenantId), columns: { kind: true } }),
+  const [failures, chats, events, said, asked, calls] = await Promise.all([
     db.select().from(ndrEvents).where(eq(ndrEvents.shipmentId, shipmentId)).orderBy(desc(ndrEvents.attemptedAt)),
-    db.select().from(conversations).where(eq(conversations.shipmentId, shipmentId)).orderBy(desc(conversations.createdAt)),
+    db
+      .select({ chat: conversations, handler: { id: opsUsers.id, username: opsUsers.username } })
+      .from(conversations)
+      .leftJoin(opsUsers, eq(opsUsers.id, conversations.handledBy))
+      .where(eq(conversations.shipmentId, shipmentId))
+      .orderBy(desc(conversations.createdAt)),
     db
       .select({ event: timelineEvents, order: exactTime(timelineEvents.at) })
       .from(timelineEvents)
       .where(eq(timelineEvents.shipmentId, shipmentId))
       .orderBy(asc(timelineEvents.id)),
     db.select().from(messages).where(inArray(messages.conversationId, chatIds)),
+    db.select().from(aiCalls).where(inArray(aiCalls.conversationId, chatIds)).orderBy(asc(aiCalls.id)),
     db
       .select({ call: tmsCalls, order: exactTime(tmsCalls.at) })
       .from(tmsCalls)
@@ -51,58 +62,37 @@ export async function loadStory(db: Db, shipmentId: string) {
   ]);
 
   const messageOf = new Map(said.map((message) => [message.id, message]));
+  const askedAbout = new Map(asked.map((call) => [call.messageId, call]));
   const told = events.map(({ event, order }): { order: number; entry: StoryEntry } => {
     const base = { id: `event-${event.id}`, at: event.at };
     const message = messageOf.get(event.data.message_id as number);
-    if (!message) return { order, entry: { ...base, type: "event", kind: event.kind, summary: event.summary } };
-    const { reading = null, readBy = null, rule = null } = (message.trace ?? {}) as {
-      reading?: Reading;
-      readBy?: "rules" | "ai";
-      rule?: string;
-    };
-    return { order, entry: { ...base, type: "message", sender: message.sender, text: message.text, reading, readBy, rule } };
+    if (!message) return { order, entry: { ...base, type: "event", kind: event.kind, actor: event.actor, summary: event.summary } };
+    const { sender, text, trace } = message;
+    return { order, entry: { ...base, type: "message", sender, text, trace: trace ?? {}, ai: askedAbout.get(message.id) ?? null } };
   });
   const sent = calls.map(({ call, order }): { order: number; entry: StoryEntry } => ({
     order,
     entry: { id: `call-${call.id}`, at: call.at, type: "call", call },
   }));
 
+  const live = chats.find(({ chat }) => chat.status !== "superseded");
   return {
     shipment,
-    isTestRun: tenant?.kind === "eval",
     /** The latest failed attempt. */
     failure: failures[0] ?? null,
-    /** The live chat, if there is one. */
-    chat: chats.find((chat) => chat.status !== "superseded") ?? null,
+    /** The live chat, if there is one, and the person who has taken it over. */
+    chat: live?.chat ?? null,
+    handler: live?.handler ?? null,
     entries: [...told, ...sent].sort((a, b) => a.order - b.order).map(({ entry }) => entry),
   };
 }
 
-/** The chats that moved last. With a search text, those whose AWB contains it. */
-export function recentChats(db: Db, { awb = "", limit = 50 }: { awb?: string; limit?: number } = {}) {
-  const isLive = ne(conversations.status, "superseded");
-  const pattern = `%${awb.replace(/[%_\\]/g, "\\$&")}%`;
-  return db
-    .select({
-      id: conversations.id,
-      status: conversations.status,
-      language: conversations.language,
-      updatedAt: conversations.updatedAt,
-      channel: conversations.channel,
-      shipmentId: shipments.id,
-      awb: shipments.awb,
-      brand: shipments.brand,
-      customerName: shipments.customerName,
-      city: shipments.city,
-      parcelStatus: shipments.status,
-      nextAttemptDate: shipments.nextAttemptDate,
-      nextAttemptSlot: shipments.nextAttemptSlot,
-      reasonCode: ndrEvents.reasonCode,
-    })
-    .from(conversations)
-    .innerJoin(shipments, eq(shipments.id, conversations.shipmentId))
-    .innerJoin(ndrEvents, eq(ndrEvents.id, conversations.ndrEventId))
-    .where(awb ? and(isLive, ilike(shipments.awb, pattern)) : isLive)
-    .orderBy(desc(conversations.updatedAt))
-    .limit(limit);
+export type Story = NonNullable<Awaited<ReturnType<typeof loadStory>>>;
+
+/**
+ * What belongs to the conversation itself: the messages, and what happened between them. How often we had to ask
+ * the TMS is something for the full timeline.
+ */
+export function chatOnly(entries: StoryEntry[]): StoryEntry[] {
+  return entries.filter((entry) => entry.type === "message" || (entry.type === "event" && entry.kind !== "write.saved"));
 }

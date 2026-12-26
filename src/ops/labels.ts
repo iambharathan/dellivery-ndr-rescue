@@ -1,19 +1,51 @@
 import type { Reading, Say } from "@/agent/reading";
 import type { ChatStatus } from "@/agent/state";
-import type { tmsCalls } from "@/db/schema";
+import type { Conversation, Message, tmsCalls } from "@/db/schema";
+import type { View } from "./chats";
 
 /** Words and colours for people who do not read code. */
 
-export type Tone = "good" | "wait" | "bad" | "calm";
+export type Tone = "good" | "wait" | "bad" | "desk" | "calm";
 
 export const CHAT_STATUS: Record<ChatStatus, { text: string; tone: Tone }> = {
   open: { text: "Waiting for the customer", tone: "wait" },
   resolved: { text: "Solved", tone: "good" },
   needs_human: { text: "Needs a person", tone: "bad" },
-  closed: { text: "Ended politely", tone: "calm" },
+  closed: { text: "Closed", tone: "calm" },
   opted_out: { text: "Opted out", tone: "calm" },
   superseded: { text: "Replaced by a newer chat", tone: "calm" },
 };
+
+export const VIEW_NAMES: Record<View, string> = {
+  needs_person: "Needs a person",
+  with_person: "With a person",
+  agent: "With the agent",
+  solved: "Solved",
+  ended: "Ended",
+};
+
+/** Where a chat came from. */
+export const CHANNEL_NAMES: Record<Conversation["channel"], string> = {
+  web: "From the TMS feed",
+  demo: "Test delivery",
+  eval: "API test run",
+};
+
+export const SENDERS: Record<Message["sender"], string> = { customer: "Customer", agent: "Agent", ops: "Team" };
+
+/** Where a chat stands, in two or three words. */
+export function standing(chat: {
+  status: ChatStatus;
+  handledBy: string | null;
+  hasStuckWrite: boolean;
+  lastSender: Message["sender"] | null;
+}): { text: string; tone: Tone } {
+  if (chat.handledBy) return { text: `With ${chat.handledBy}`, tone: "desk" };
+  if (chat.hasStuckWrite) return { text: "TMS change is stuck", tone: "bad" };
+  // For a second or two, or longer while the TMS is slow.
+  if (chat.status === "open" && chat.lastSender === "customer") return { text: "Agent is answering", tone: "wait" };
+  return CHAT_STATUS[chat.status];
+}
 
 const REASONS: Record<string, string> = {
   CUSTOMER_NOT_REACHABLE: "Customer not reachable",
@@ -37,6 +69,17 @@ export const LANGUAGE_NAMES = { en: "English", hinglish: "Hinglish", hi: "Hindi"
 function sentence(code: string): string {
   const words = code.toLowerCase().replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Long enough to compare, short enough for a table. */
+export function duration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day" : `${days} days`;
 }
 
 /** Enough to recognise a number on a list, not enough to misuse it. */
@@ -86,7 +129,7 @@ export function heard({ says, day, slot, address, unread }: Reading): string[] {
 type Call = typeof tmsCalls.$inferSelect;
 
 /** One HTTP call to the TMS in plain words. Lost replies are the interesting ones. */
-export function callText({ outcome, httpStatus, detail, replayed, latencyMs, waitedMs }: Call): { text: string; tone: Tone } {
+export function callText({ method, outcome, httpStatus, detail, replayed, latencyMs, waitedMs }: Call): { text: string; tone: Tone } {
   const took = `${(latencyMs / 1000).toFixed(1)} s`;
   const waited = waitedMs > 1_000 ? `, after waiting ${Math.round(waitedMs / 1000)} s for the rate limit` : "";
   switch (outcome) {
@@ -99,7 +142,8 @@ export function callText({ outcome, httpStatus, detail, replayed, latencyMs, wai
       return { text: "too many calls this minute, trying again later", tone: "wait" };
     case "no_answer": {
       const why = httpStatus === null ? `no reply, gave up after ${took}` : `error ${httpStatus} after ${took}`;
-      return { text: `${why}${waited}. It may or may not have worked`, tone: "wait" };
+      // Asking a second time never does harm. Only after a change does it matter what the TMS has done.
+      return { text: `${why}${waited}${method === "GET" ? "" : ". It may or may not have worked"}`, tone: "wait" };
     }
   }
 }

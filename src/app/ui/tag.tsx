@@ -5,6 +5,7 @@ const COLOURS: Record<Tone, string> = {
   good: "bg-good-soft text-good",
   wait: "bg-wait-soft text-wait",
   bad: "bg-bad-soft text-bad",
+  desk: "bg-desk-soft text-desk",
   calm: "bg-calm-soft text-calm",
 };
 
