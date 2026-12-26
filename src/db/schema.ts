@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Language } from "@/agent/language";
+import type { Reading } from "@/agent/reading";
 import type { Answer } from "@/ai/prompt";
 import type { AgentState, ChatStatus } from "@/agent/state";
 import type { WriteIntent } from "@/tms/types";
@@ -45,6 +46,8 @@ export const tenants = pgTable("tenants", {
   tmsKeyHash: text("tms_key_hash").notNull().unique(),
   tmsKeyEncrypted: text("tms_key_encrypted").notNull(),
   createdAt: at("created_at").notNull().defaultNow(),
+  /** When the test hooks were last called with this key. See src/chat/test-runs.ts. */
+  lastTestAt: at("last_test_at"),
 }).enableRLS();
 
 /**
@@ -214,11 +217,13 @@ export const timelineEvents = pgTable(
   (t) => [index("timeline_events_shipment").on(t.shipmentId, t.id)],
 ).enableRLS();
 
-/** Changes the customer has agreed to, until we have told them how it went. */
+/** Changes that were agreed on, until we have told the customer how it went. */
 export interface Accepted {
   changes: { intent: WriteIntent; writeId: string | null; refused: string | null }[];
   /** We already said "not confirmed yet". Do not say it again. */
   toldToWait: boolean;
+  /** A person of the ops team made them. They see what went wrong, so the customer hears only good news. */
+  byDesk?: boolean;
 }
 
 /** One chat about one failed delivery. */
@@ -233,8 +238,11 @@ export const conversations = pgTable(
     ndrEventId: uuid("ndr_event_id")
       .notNull()
       .references(() => ndrEvents.id, { onDelete: "cascade" }),
-    /** `web` is our own chat page. `eval` chats are test runs over the API. */
-    channel: text("channel", { enum: ["web", "eval"] }).notNull(),
+    /**
+     * `web`: a customer of ours, on our chat page. `eval`: a test run over the API.
+     * `demo`: a test delivery that somebody has made in the console or on the "Try it" page.
+     */
+    channel: text("channel", { enum: ["web", "eval", "demo"] }).notNull(),
     status: text("status").$type<ChatStatus>().notNull(),
     language: text("language").$type<Language>().notNull(),
     /** What the agent remembers, see src/agent/state.ts. */
@@ -242,6 +250,10 @@ export const conversations = pgTable(
     accepted: jsonb("accepted").$type<Accepted>(),
     /** One reminder, and only one: when we sent it. */
     remindedAt: at("reminded_at"),
+    /** The person who has taken over this chat. As long as somebody has it, the agent says nothing. */
+    handledBy: uuid("handled_by").references(() => opsUsers.id, { onDelete: "set null" }),
+    /** When that person last did something here. A chat that was left alone goes back to the agent. */
+    handledAt: at("handled_at"),
     /** One message at a time. Two quick messages are answered one after the other. */
     leaseToken: uuid("lease_token"),
     leaseUntil: at("lease_until"),
@@ -258,6 +270,28 @@ export const conversations = pgTable(
   ],
 ).enableRLS();
 
+/** Why a message is there, and what it means. For the people who look over the agent's shoulder. */
+export interface Trace {
+  /** The rule that the agent followed. */
+  rule?: string;
+  /** What we understood in a customer's message, and who read it. */
+  reading?: Reading;
+  readBy?: "rules" | "ai";
+  /** What a person could answer, while a person has the chat. */
+  suggestion?: Translated;
+  /** The building blocks of an agent's message, and the same message in English. */
+  says?: string[];
+  english?: string;
+  /** Who of the ops team wrote it. */
+  by?: string;
+}
+
+/** Our own texts exist in every language, so the English one is exact. There is none when the text is English. */
+export interface Translated {
+  text: string;
+  english?: string;
+}
+
 export const messages = pgTable(
   "messages",
   {
@@ -268,11 +302,15 @@ export const messages = pgTable(
       .references(() => conversations.id, { onDelete: "cascade" }),
     sender: text("sender", { enum: ["customer", "agent", "ops"] }).notNull(),
     text: text("text").notNull(),
-    /** Why: what the agent understood, and which rule chose the reply. */
-    trace: jsonb("trace").$type<Record<string, unknown>>(),
+    trace: jsonb("trace").$type<Trace>(),
+    /** The customer's phone gives every message an id. If our reply is lost and it sends the message again, we know it. */
+    clientId: uuid("client_id"),
     at: at("at").notNull().defaultNow(),
   },
-  (t) => [index("messages_conversation").on(t.conversationId, t.id)],
+  (t) => [
+    index("messages_conversation").on(t.conversationId, t.id),
+    uniqueIndex("messages_client_id").on(t.conversationId, t.clientId),
+  ],
 ).enableRLS();
 
 /**
