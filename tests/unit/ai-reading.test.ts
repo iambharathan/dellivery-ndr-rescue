@@ -127,6 +127,49 @@ describe("from the model's form to a reading", () => {
     });
   });
 
+  // Real answers of the model. It sees "[W1] [N1], [W2] Tower" and leaves out the [W1], which was "Unit".
+  it.each([
+    ["Unit 9, Rosewood Apartments, Anna Nagar 2nd Avenue, opposite the metro station, Chennai 600040", { line1: "[N1], [W2] Apartments", area: "[W3] Nagar", landmark: "[W5] [W6]", city: "[W7]", pincode: "[N3]" }, "Unit 9, Rosewood Apartments, Anna Nagar 2nd Avenue"],
+    ["Unit 402, Prestige Tower, Residency Road, near Mayo Hall, Bengaluru 560034", { line1: "[N1], [W2] Tower, Residency Road", landmark: "[W3] [W4]", city: "[W5]", pincode: "[N2]" }, "Unit 402, Prestige Tower, Residency Road"],
+    ["Gala No 12, Laxmi Industrial Estate, New Link Road, Andheri West, near Fun Republic, Mumbai 400050", { line1: "No [N1], [W2] [W3] [W4], New Link Road", area: "[W5] [W6]", landmark: "[W7] [W8]", city: "[W9]", pincode: "[N2]" }, "Gala No 12, Laxmi Industrial Estate, New Link Road, Andheri West"],
+    ["ए-45, डिफेंस कॉलोनी, पहला तल्ला, मूलचंद मेट्रो के पास, दिल्ली 110024", { line1: "[W1]-[N1]", area: "[W2] कॉलोनी", landmark: "[W5] [W6]", city: "[W7]", pincode: "[N2]" }, "ए-45, डिफेंस कॉलोनी, पहला तल्ला"],
+    ["भाई साहब, 15 बी, लाल कुआं वाली गली, चांदनी चौक, गौरी शंकर मंदिर के पास, 110024", { line1: "[N1] [W2], [W3] [W4] वाली गली", landmark: "[W6] [W7] [W8]", pincode: "[N2]" }, "15 बी, लाल कुआं वाली गली, चांदनी चौक"],
+    ["हाउस नंबर 90, अशोक विहार फेज 2, सत्यवती कॉलेज के पास, दिल्ली 110024", { line1: "[W1] नंबर [N1]", area: "[W2] विहार [W3]", landmark: "[W4] [W5]", city: "[W6]", pincode: "[N3]" }, "हाउस नंबर 90, अशोक विहार फेज 2"],
+    ["You can use this: Flat 77, Eden Gardens Phase II, Wakad Chowk, near Phoenix Marketcity, Pune, 411021. Thanks!", { line1: "Flat [N1], [W1] [W2] Phase [W3]", landmark: "[W5] [W6]", city: "[W7]", pincode: "[N2]" }, "Flat 77, Eden Gardens Phase II, Wakad Chowk"],
+    ["Basement, 19 Green Avenue, Saket, near PVR Anupam, Delhi 110024", { line1: "[N1] [W2] [W3]", area: "[W4]", landmark: "[W5] [W6]", city: "[W7]", pincode: "[N2]" }, "Basement, 19 Green Avenue, Saket"],
+    ["C/o Mehta General Store, 12 Station Road, near Railway Crossing, Lucknow 226010", { line1: "[N1] [W6] Road", area: "[W8]", landmark: "[W7]", pincode: "[N2]" }, "C/o Mehta General Store, 12 Station Road"],
+    ["मेरा नया पता है 78, गांधी मार्ग, पानी की टंकी के पास, पुणे 411021", { line1: "[N1], [W1] मार्ग", landmark: "[W2] [W3]", city: "[W4]", pincode: "[N2]" }, "78, गांधी मार्ग"],
+  ])("puts back what the model could not see and has left out: %s", (message, answer, line1) => {
+    expect(reading(message, { address: { ...NO_ADDRESS, ...answer } }).address?.line1).toBe(line1);
+  });
+
+  it("and the middle of a landmark", () => {
+    const message = "मेरा नया पता है 78, गांधी मार्ग, पानी की टंकी के पास, पुणे 411021";
+    const address = { ...NO_ADDRESS, line1: "[N1], [W1] मार्ग", landmark: "[W2] [W3]", city: "[W4]", pincode: "[N2]" };
+    expect(reading(message, { address }).address?.landmark).toBe("पानी की टंकी");
+  });
+
+  // Real answers as well. Here the model was right to leave something out.
+  it.each([
+    [
+      "Ramesh Kumar, Flat 5, Rose Apartments, MG Road, Koramangala, near Forum, Bengaluru 560034",
+      { line1: "Flat [N1], [W3] Apartments, [W4] Road", area: "[W5]", landmark: "[W6]", city: "[W7]", pincode: "[N2]" },
+      "Flat 5, Rose Apartments, MG Road, Koramangala",
+    ],
+    [
+      "I was at 45 Lake Road, now 12 Church Street, near Coffee House, Pune 411021",
+      { line1: "[N2] [W2] Street", landmark: "[W3] House", city: "[W4]", pincode: "[N3]" },
+      "12 Church Street",
+    ],
+    [
+      "முன்னாடி காந்தி நகர்ல இருந்தேன், இப்ப 12 நேரு நகர், தபால் நிலையம் அருகில், சென்னை 600040",
+      { area: "[W3] நகர்", landmark: "[W4] [W5]", pincode: "[N2]" },
+      "12 நேரு நகர்",
+    ],
+  ])("but not a name, and not the house before: %s", (message, answer, line1) => {
+    expect(reading(message, { address: { ...NO_ADDRESS, ...answer } }).address?.line1).toBe(line1);
+  });
+
   it("but not a street that the customer has ruled out", () => {
     expect(reading("12, Rose Road, not Lily Road", { address: { ...NO_ADDRESS, line1: "[N1], [W1] Road" } }).address?.line1).toBe("12, Rose Road");
     expect(reading("shifted from Lily Road to 12 Rose Road", { address: { ...NO_ADDRESS, line1: "[N1] [W2] Road" } }).address?.line1).toBe("12 Rose Road");

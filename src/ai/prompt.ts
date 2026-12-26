@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { isAboutAnAddress, STREET } from "@/agent/address-line";
+import { isAboutAnAddress } from "@/agent/address-line";
 import { cityNamed, isState } from "@/agent/cities";
 import type { SecondReading } from "@/agent/combine";
 import type { Language } from "@/agent/language";
 import { withoutLabel, withoutLeadIn } from "@/agent/read-address";
 import { SAYS, type DayRef } from "@/agent/reading";
 import type { Question } from "@/agent/state";
-import { pattern, plain } from "@/agent/words";
+import { plain } from "@/agent/words";
 import { SLOTS, type WriteIntent } from "@/tms/types";
+import { forgottenStreets, withNothingLost } from "./lost-pieces";
 import { isEveryday, unmask, type Masked } from "./mask";
 
 /**
@@ -199,7 +200,7 @@ export function toReading(answer: Answer, masked: Masked, message: string): Seco
   }
   const street = withoutLeadIn(own(given.line1) ?? "");
   const [landmark, city] = [own(given.landmark), own(given.city)];
-  const more = [own(given.area), city, ...leftOut(masked.text, given).map((part) => unmask(part, masked))];
+  const more = [own(given.area), city, ...forgottenStreets(masked.text, given).map((part) => unmask(part, masked))];
   const line1 = more.reduce<string>((line, part) => (part && !line.includes(part) ? [line, part].filter(Boolean).join(", ") : line), street);
   // Six digits in a row are a pincode, wherever the model has put them.
   const pincode = own(given.pincode)?.replace(/\D/g, "") || line1.match(SIX_DIGITS)?.[0] || null;
@@ -211,12 +212,13 @@ export function toReading(answer: Answer, masked: Masked, message: string): Seco
   // everyday words are none, unless there is a number, a "road" or a "floor" among them.
   const isAskedFor = masked.asked !== null && masked.asked !== "pincode";
   const isARemark = (place: string) => !isAskedFor && wordsOf(place).every((word) => isEveryday(word) && !isAboutAnAddress(word));
-  const address = {
+  const sorted = {
     line1: places.filter((place) => isNoCity(place) && !isARemark(place)).join(", ") || null,
     landmark: landmark && isNoCity(landmark) ? landmark.replace(/^(?:jo|जो)\s+/iu, "") : null, // "... jo City Mall ke paas hai"
     city: [city ?? "", landmark ?? "", ...places].map(cityNamed).find(Boolean) ?? null,
     pincode,
   };
+  const address = withNothingLost(sorted, message, masked);
   const inTheAddress = new Set(wordsOf(Object.values(address).join(" ")));
   return {
     language: LANGUAGE_OF[answer.language],
@@ -229,29 +231,6 @@ export function toReading(answer: Answer, masked: Masked, message: string): Seco
     hidden: [...masked.hidden.values()].flatMap(wordsOf).filter((word) => !inTheAddress.has(word)),
   };
 }
-
-/**
- * The streets and areas that the model has forgotten: "[W3] विहार" is in the message, and nowhere in its answer.
- * A courier needs them, and the customer reads the address in our question and can still correct it.
- * The model may also have left it out on purpose: if the message says what is wrong or old, or if the street stands in
- * another sentence, as in "MG Road is my office. Home is 12 Church Street".
- */
-function leftOut(message: string, given: Partial<NonNullable<Answer["address"]>>): string[] {
-  const placeholders = (text: string) => text.match(/\[W\d+\]/g) ?? [];
-  const used = new Set<string>(placeholders(Object.values(given).join(" ")));
-  const isUsed = (text: string) => placeholders(text).some((one) => used.has(one));
-  if (plain(message).search(RULED_OUT) >= 0) return [];
-  const streets = message.split(/[.!?।]\s/).filter(isUsed).flatMap((sentence) => sentence.match(NAMED_STREET) ?? []);
-  return streets.filter((street) => !isUsed(street));
-}
-
-/** "[W3] विहार", "[W1] वाली गली". */
-const NAMED_STREET = new RegExp(
-  `(?:\\[W\\d+\\]\\s+)+(?:(?:wali|wala|ki|ka|वाली|वाला|की|का)\\s+)?(?:${STREET}|gali|galli|mohalla|गली|मोहल्ला)(?![\\p{L}\\p{M}])`,
-  "giu",
-);
-const RULED_OUT = pattern(`not, no more, wrong, old, earlier, previous, instead, from, nahi, nahin, nhi, galat, purana, purani, pehle, नहीं, नही, गलत, पुराना, पुरानी, पहले,
-  இல்ல*, தப்பு*, தவறு*, பழைய, முன்னாடி, illa*, thappu*, pazhaya`);
 
 const SIX_DIGITS = /(?<!\d[/–-]?)[1-9]\d{5}(?!\d|[/-]\d)/;
 
