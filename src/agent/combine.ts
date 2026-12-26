@@ -18,7 +18,9 @@ export interface SecondReading extends Reading {
   hasHiddenWords: boolean;
 }
 
-export function needsSecondReader(rules: Reading): boolean {
+export function needsSecondReader(rules: Reading, text: string): boolean {
+  // The most frequent answer to "What is the correct pincode?". Nobody can read more in it.
+  if (/^\s*\d{3}\s?\d{3}\s*$/.test(text)) return false;
   // STOP counts at once. It must work without the AI, and nothing in the message can outweigh it.
   if (rules.says.includes("opt_out")) return false;
   // Telugu, for example: the masking hides every word of it, so there is nothing left to read.

@@ -124,9 +124,11 @@ describe("when the AI is asked", () => {
     ["Stop messaging me, blah blubb", false], // STOP counts at once
     ["yes leave it with the watchman", true],
     ["Flat 302, Shanti Apartments, 411021", true], // an address, even when the rules know every word
+    ["411021", false],
+    ["my order number is 411021", true], // no pincode
     ["రేపు ఉదయం పంపండి", false], // the masking would hide every word
   ])("%s: %s", (text, isAsked) => {
-    expect(needsSecondReader(read(text))).toBe(isAsked);
+    expect(needsSecondReader(read(text), text)).toBe(isAsked);
   });
 });
 

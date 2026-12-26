@@ -27,6 +27,11 @@ export async function ensureTenant(
   return tenant;
 }
 
+/** Our own account in the TMS. Its key is in the settings (TMS_API_KEY), and its feed is the one we read. */
+export function ownTenant(db: Db, apiKey: string): Promise<Tenant> {
+  return ensureTenant(db, { apiKey, kind: "own", name: "Dellivery pilot" });
+}
+
 export interface TmsSettings {
   baseUrl?: string;
   timing?: Partial<TmsTiming>;

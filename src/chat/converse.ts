@@ -1,30 +1,19 @@
-import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { combine, needsSecondReader } from "@/agent/combine";
-import { afterWrites, decide, openChat, type Decision, type WriteOutcome } from "@/agent/decide";
+import { decide, openChat, suggestedAnswer, type Decision } from "@/agent/decide";
 import { openingLanguage, type Language } from "@/agent/language";
-import { write } from "@/agent/messages";
 import { read } from "@/agent/read";
-import { askedPart, type ChatStatus } from "@/agent/state";
-import { conversations, ndrEvents, shipments, type Accepted, type Conversation, type TmsWrite } from "@/db/schema";
+import { askedPart, type AgentState, type ChatStatus } from "@/agent/state";
+import type { Tx } from "@/db/client";
+import { conversations, messages, ndrEvents, shipments, type Accepted, type Conversation } from "@/db/schema";
 import { storeNdrs } from "@/ingest/store-ndrs";
-import { log } from "@/lib/log";
 import { parcelColumns } from "@/writes/intent";
-import { requestWrite } from "@/writes/request";
-import { settle } from "@/writes/settle";
+import { report, saveChanges } from "./changes";
 import { factsOf } from "./facts";
-import { ChatBusy, ChatLost, updateChat, withChat } from "./lease";
-import { endOptedOutChats, hasSaidStop, rememberStop } from "./opt-out";
+import { ChatLost, updateChat, withChat } from "./lease";
+import { endOptedOutChats, hasSaidStop } from "./opt-out";
 import { checkPincode } from "./pincodes";
-import {
-  addMessage,
-  explain,
-  loadParcel,
-  lockParcel,
-  reload,
-  saveReply,
-  type ChatDeps,
-  type Understood,
-} from "./store";
+import { addMessage, addReply, explain, loadParcel, lockParcel, reload, saveReply, translated, type ChatDeps, type Understood } from "./store";
 
 /**
  * The conversation service: it connects the brain (src/agent, pure functions) with the database and
@@ -38,6 +27,7 @@ import {
 
 export interface Started {
   conversationId: string;
+  shipmentId: string;
   messages: string[];
 }
 
@@ -74,15 +64,27 @@ export async function startConversation(
 /** Writes the first message. An older chat about the same parcel ends here, so only one is live. */
 export async function openConversation(
   { db, now = () => new Date() }: ChatDeps,
-  input: { shipmentId: string; ndrEventId: string; channel: Conversation["channel"] },
-): Promise<Started> {
+  input: {
+    shipmentId: string;
+    ndrEventId: string;
+    channel: Conversation["channel"];
+    /** For the background job: do nothing if this failure has its chat already, or a person is talking to the customer. */
+    onlyIfNew?: boolean;
+  },
+): Promise<Started | null> {
   return db.transaction(async (tx) => {
     const { shipment, event } = await lockParcel(tx, input.shipmentId, input.ndrEventId);
+    if (input.onlyIfNew) {
+      const live = await tx.query.conversations.findFirst({
+        where: and(eq(conversations.shipmentId, shipment.id), ne(conversations.status, "superseded")),
+      });
+      if (live && (live.ndrEventId === event.id || live.handledBy)) return null;
+    }
     // STOP outlives the chat it was said in.
     const isSilent = await hasSaidStop(tx, shipment, input.channel);
     await tx
       .update(conversations)
-      .set({ status: "superseded", updatedAt: sql`now()` })
+      .set({ status: "superseded", handledBy: null, updatedAt: sql`now()` })
       .where(and(eq(conversations.shipmentId, shipment.id), ne(conversations.status, "superseded")));
 
     const facts = factsOf(shipment, event);
@@ -103,11 +105,9 @@ export async function openConversation(
       })
       .returning();
     if (!chat) throw new Error("The conversation was not saved");
-    if (isSilent) return { conversationId: chat.id, messages: [] };
-
-    const text = write(opening.reply, { language, facts, now: now() });
-    await addMessage(tx, chat, { sender: "agent", text, trace: { rule: opening.rule, language } });
-    return { conversationId: chat.id, messages: [text] };
+    const started = { conversationId: chat.id, shipmentId: shipment.id };
+    if (isSilent) return { ...started, messages: [] };
+    return { ...started, messages: await addReply(tx, chat, opening, { language, facts, now: now() }) };
   });
 }
 
@@ -117,7 +117,7 @@ export async function openConversation(
  */
 export async function receiveMessage(
   deps: ChatDeps,
-  input: { conversationId: string; text: string },
+  input: { conversationId: string; text: string; /** From the customer's phone, see `messages.clientId`. */ clientId?: string },
   { deadline }: { deadline: number },
 ): Promise<{ messages: string[] } | null> {
   const { db } = deps;
@@ -125,16 +125,17 @@ export async function receiveMessage(
     // Save it before anything else can fail.
     const messageId = await db.transaction(async (tx) => {
       await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
-      return addMessage(tx, chat, { sender: "customer", text: input.text });
+      return saveOnce(tx, chat, input);
     });
-    if (SILENT.includes(chat.status)) return [];
+    if (!messageId || SILENT.includes(chat.status)) return [];
 
     const said: string[] = [];
     try {
+      if (chat.handledBy) return await listen(deps, { chat, token, message: { id: messageId, text: input.text }, deadline });
       // An earlier "yes" is not reported yet: the server died, or the TMS was too slow. Finish that
       // first. Only STOP does not wait.
       if (chat.accepted && !asksToStop(input.text)) {
-        said.push(...(await report(deps, chat, token, deadline)));
+        said.push(...(await report(deps, chat, token, deadline)).said);
         chat = await reload(db, chat);
         if (chat.accepted) {
           const decision = stillWaiting(chat, chat.accepted);
@@ -153,58 +154,76 @@ export async function receiveMessage(
   return answers && { messages: answers };
 }
 
-/** For the background sweep: tell customers how a change ended that took longer than their request. */
-export async function reportSettled(deps: ChatDeps, { deadline }: { deadline: number }): Promise<number> {
-  const waiting = await deps.db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(and(isNotNull(conversations.accepted), ne(conversations.status, "superseded")))
-    .orderBy(asc(conversations.updatedAt))
-    .limit(50);
-  let reported = 0;
-  for (const { id } of waiting) {
-    if (Date.now() >= deadline) break;
-    try {
-      // Only look, do not send: `settleDue` does the sending.
-      const said = await withChat(deps.db, id, Date.now(), (chat, token) =>
-        chat.accepted ? report(deps, chat, token, Date.now()) : Promise.resolve([]),
-      );
-      reported += said?.length ?? 0;
-    } catch (error) {
-      if (!(error instanceof ChatBusy) && !(error instanceof ChatLost)) {
-        log.error("chat.report_failed", { conversation_id: id, error });
-      }
-    }
-  }
-  return reported;
+/**
+ * Null when we have this message already. A "yes" that is sent twice, because our answer got lost on the way,
+ * must not agree to the next question too. But if the server died before it was read, now is the time to read it.
+ */
+async function saveOnce(tx: Tx, chat: Conversation, { text, clientId }: { text: string; clientId?: string }): Promise<number | null> {
+  const known =
+    clientId &&
+    (await tx.query.messages.findFirst({ where: and(eq(messages.conversationId, chat.id), eq(messages.clientId, clientId)) }));
+  if (!known) return addMessage(tx, chat, { sender: "customer", text, clientId });
+  return known.trace ? null : known.id;
 }
 
 // --- The steps ------------------------------------------------------------------------------------
 
-/** Read, decide, act, reply. */
-async function answer(
-  deps: ChatDeps,
-  turn: {
-    chat: Conversation;
-    token: string;
-    /** `isAnswer` is false when the customer wrote it before they could see our last question. */
-    message: { id: number; text: string; isAnswer: boolean };
-    deadline: number;
-  },
-): Promise<string[]> {
-  const { db, now = () => new Date() } = deps;
-  const { token, message, deadline } = turn;
-  let { chat } = turn;
+interface Turn {
+  chat: Conversation;
+  token: string;
+  message: { id: number; text: string };
+  deadline: number;
+}
+
+/** Read, decide, act, reply. `isAnswer` is false when the customer wrote it before they could see our last question. */
+async function answer(deps: ChatDeps, turn: Turn & { message: { isAnswer: boolean } }): Promise<string[]> {
+  const { chat, message } = turn;
+  const state = message.isAnswer ? chat.state : { ...chat.state, question: null };
+  const thought = await understand(deps, turn, state);
+  // A second "yes" or "hello?" that crossed our report. The report has answered it.
+  if (!message.isAnswer && ["small talk", "not understood"].includes(thought.decision.rule)) return [];
+  return act(deps, turn, thought);
+}
+
+/**
+ * A person has this chat, so the agent says nothing. But it still reads along: the person sees in English what
+ * the customer wants, gets an answer suggested, and finds the forms filled in. And STOP works as always.
+ */
+async function listen(deps: ChatDeps, turn: Turn): Promise<string[]> {
+  const { chat, token } = turn;
+  const thought = await understand(deps, turn, { ...chat.state, question: null });
+  const { decision, language, understood, facts, now } = thought;
+  if (decision.status === "opted_out") return act(deps, turn, thought);
+
+  const suggestion = suggestedAnswer(decision);
+  await deps.db.transaction(async (tx) => {
+    await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
+    await updateChat(tx, chat.id, token, { language, state: { ...decision.state, question: null } });
+    await explain(tx, understood, "a person has this chat", suggestion ? translated(suggestion, { language, facts, now }) : undefined);
+  });
+  return [];
+}
+
+interface Thought {
+  decision: Decision;
+  language: Language;
+  understood: Understood;
+  facts: ReturnType<typeof factsOf>;
+  now: Date;
+}
+
+/** From the raw text to a decision. Nothing is changed yet. */
+async function understand(deps: ChatDeps, { chat, message, deadline }: Turn, state: AgentState): Promise<Thought> {
+  const { db, now: clock = () => new Date() } = deps;
   const { shipment, event } = await loadParcel(db, chat);
   const facts = factsOf(shipment, event);
-  const state = message.isAnswer ? chat.state : { ...chat.state, question: null };
 
   const rules = read(message.text, {
     asked: askedPart(state.question),
     names: [facts.brand, ...shipment.items.map((item) => item.name), ...facts.customerName.split(/\s+/)],
   });
   const second =
-    deps.secondReader && needsSecondReader(rules)
+    deps.secondReader && needsSecondReader(rules, message.text)
       ? await deps.secondReader({
           ...message,
           tenantId: chat.tenantId,
@@ -214,8 +233,6 @@ async function answer(
         })
       : null;
   const reading = combine(rules, second, state.question);
-  const language = reading.language ?? chat.language;
-  const understood: Understood = { messageId: message.id, reading, readBy: reading === rules ? "rules" : "ai" };
 
   const typed = reading.address?.pincode;
   const pincode =
@@ -223,109 +240,29 @@ async function answer(
       ? await checkPincode({ db, tms: await deps.tmsFor(chat.tenantId) }, typed, deadline)
       : "unknown";
 
-  const decision = decide({ state, status: chat.status, reading, facts, now: now(), pincode });
-  // A second "yes" or "hello?" that crossed our report. The report has answered it.
-  if (!message.isAnswer && ["small talk", "not understood"].includes(decision.rule)) return [];
+  const now = clock();
+  return {
+    decision: decide({ state, status: chat.status, reading, facts, now, pincode }),
+    language: reading.language ?? chat.language,
+    understood: { messageId: message.id, reading, readBy: reading === rules ? "rules" : "ai" },
+    facts,
+    now,
+  };
+}
 
+/** Makes the changes, if there are any, and replies. */
+async function act(deps: ChatDeps, { chat, token, deadline }: Turn, { decision, language, understood }: Thought): Promise<string[]> {
   if (decision.changes.length === 0) return saveReply(deps, { chat, token, decision, language, understood });
 
   const isSaved = await saveChanges(deps, { chat, token, decision, language, understood, deadline });
-  if (isSaved && decision.status === "opted_out") await endOptedOutChats(db);
-  chat = await reload(db, chat);
-  if (isSaved) return report(deps, chat, token, deadline);
-  return saveReply(deps, { chat, token, decision: earlierChangeStuck(chat), language, understood });
+  if (isSaved && decision.status === "opted_out") await endOptedOutChats(deps.db);
+  const current = await reload(deps.db, chat);
+  if (isSaved) return (await report(deps, current, token, deadline)).said;
+  return saveReply(deps, { chat: current, token, decision: earlierChangeStuck(current), language, understood });
 }
 
 function asksToStop(text: string): boolean {
   return read(text, { asked: null, names: [] }).says.includes("opt_out");
-}
-
-/**
- * Saves the customer's "yes" and the changes it causes in one transaction: all or nothing.
- * Returns false when an earlier change is stuck and nothing could be saved.
- */
-async function saveChanges(
-  deps: ChatDeps,
-  input: {
-    chat: Conversation;
-    token: string;
-    decision: Decision;
-    language: Language;
-    understood: Understood;
-    deadline: number;
-  },
-): Promise<boolean> {
-  const { chat, token, decision, language, understood, deadline } = input;
-  for (;;) {
-    try {
-      await deps.db.transaction(async (tx) => {
-        const { shipment } = await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
-        if (decision.status === "opted_out") await rememberStop(tx, chat, shipment);
-        const changes: Accepted["changes"] = [];
-        for (const intent of decision.changes) {
-          const saved = await requestWrite(tx, { shipmentId: chat.shipmentId, intent, requestedBy: "agent" });
-          if (saved.kind === "blocked") throw new EarlierChangeOpen(saved.write);
-          changes.push({
-            intent,
-            writeId: "write" in saved ? saved.write.id : null,
-            refused: saved.kind === "refused" ? saved.reason : null,
-          });
-        }
-        await updateChat(tx, chat.id, token, {
-          state: decision.state,
-          // After STOP the chat is closed at once. We do not wait for the TMS to agree.
-          status: decision.status,
-          language,
-          accepted: { changes, toldToWait: false },
-        });
-        await explain(tx, understood, decision.rule);
-      });
-      return true;
-    } catch (error) {
-      if (!(error instanceof EarlierChangeOpen)) throw error;
-      // Finish the earlier change to this parcel first, then try again.
-      const tms = await deps.tmsFor(chat.tenantId);
-      const { status } = await settle({ ...deps, tms }, error.write, { deadline });
-      if (status !== "confirmed" && status !== "rejected") return false;
-    }
-  }
-}
-
-/** Thrown to undo the whole transaction: either all changes of a "yes" are saved, or none. */
-class EarlierChangeOpen extends Error {
-  constructor(readonly write: TmsWrite) {
-    super("An earlier change to this parcel is not settled yet");
-  }
-}
-
-/** Sends the agreed changes, finds out what really happened, and tells the customer exactly that. */
-async function report(deps: ChatDeps, chat: Conversation, token: string, deadline: number): Promise<string[]> {
-  const { accepted } = chat;
-  if (!accepted) return [];
-  const tms = await deps.tmsFor(chat.tenantId);
-  const outcomes: WriteOutcome[] = [];
-  for (const { intent: change, writeId, refused } of accepted.changes) {
-    if (!writeId) {
-      outcomes.push({ change, status: refused ? "rejected" : "confirmed", code: refused });
-      continue;
-    }
-    const { status, errorCode } = await settle({ ...deps, tms }, { id: writeId, shipmentId: chat.shipmentId }, { deadline });
-    outcomes.push({ change, status: status === "pending" || status === "unknown" ? "waiting" : status, code: errorCode });
-  }
-
-  const { shipment, event } = await loadParcel(deps.db, chat);
-  const facts = factsOf(shipment, event);
-  const now = deps.now?.() ?? new Date();
-  const decision = afterWrites({ state: chat.state, status: chat.status, facts, now }, outcomes);
-  const isWaiting = outcomes.some((outcome) => outcome.status === "waiting") && decision.status !== "opted_out";
-  if (isWaiting && accepted.toldToWait) return [];
-  return saveReply(deps, {
-    chat,
-    token,
-    decision,
-    language: chat.language,
-    also: { accepted: isWaiting ? { ...accepted, toldToWait: true } : null },
-  });
 }
 
 /** The TMS has not confirmed the last change. Nothing new until we know. */

@@ -75,6 +75,8 @@ interface Request<T> {
   awb?: string;
   body?: unknown;
   idempotencyKey?: string;
+  /** A POST that may be sent again although the first one may have worked. */
+  isRepeatable?: boolean;
   reply: z.ZodType<T>;
   /** Called when the request is about to leave, after any rate limit wait. */
   beforeSend?: () => Promise<void>;
@@ -187,6 +189,16 @@ export class TmsClient {
     return value;
   }
 
+  /** Only in the sandbox: makes a parcel whose delivery has just failed. When a reply gets lost there is one more, and that hurts nobody. */
+  async createTestNdr(ndr: { reason_code: string; language: string; customer_name: string }, options?: CallOptions): Promise<{ awb: string }> {
+    const path = "/v1/sandbox/ndr";
+    const { value } = await this.call(
+      { method: "POST", route: path, path, body: ndr, isRepeatable: true, reply: z.object({ awb: z.string() }) },
+      options,
+    );
+    return value;
+  }
+
   /**
    * Sends one change. The key is required, so nobody can write without one by accident.
    * `replayed` is true when the TMS had already done it and is repeating its first reply.
@@ -248,7 +260,7 @@ export class TmsClient {
           await this.options.limiter.pause(answer.retryAfterMs);
           continue;
         case "no_answer": {
-          if (request.method === "POST") throw new TmsNoAnswer(answer.detail, true);
+          if (request.method === "POST" && !request.isRepeatable) throw new TmsNoAnswer(answer.detail, true);
           lastProblem = answer.detail;
           const waitMs = backoffMs(attempt, this.timing.backoffBaseMs, this.timing.backoffMaxMs);
           if (Date.now() + waitMs >= deadline) throw new TmsNoAnswer(lastProblem, true);

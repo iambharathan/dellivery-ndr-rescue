@@ -47,7 +47,8 @@ describe("one rescue, from the first message to the TMS", () => {
       text: "kal shaam ko bhej do",
       trace: { rule: "customer wants something", reading: { language: "hinglish", slot: "evening", day: { kind: "in_days", days: 1 } } },
     });
-    expect(answered).toMatchObject({ sender: "agent", trace: { language: "hinglish", says: ["ask: yes_no"] } });
+    // In English too, for whoever on the desk does not know Hindi.
+    expect(answered).toMatchObject({ sender: "agent", trace: { says: ["ask: yes_no"], english: expect.stringContaining("tomorrow (Sat 26 Dec) in the evening") } });
   });
 
   it("keeps the words of the customer out of the timeline", async () => {

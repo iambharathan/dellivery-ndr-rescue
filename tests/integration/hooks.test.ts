@@ -101,7 +101,7 @@ describe("the test hooks", () => {
       ndrEventId: event!.id,
       channel: "web",
     });
-    expect((await evaluator.message(real.conversationId, { text: "yes" })).status).toBe(404);
+    expect((await evaluator.message(real!.conversationId, { text: "yes" })).status).toBe(404);
     expect(evaluator.bookings(parcel)).toBe(0);
   });
 

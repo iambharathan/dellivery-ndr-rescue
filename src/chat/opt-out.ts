@@ -70,7 +70,7 @@ export async function endOptedOutChats(db: Db): Promise<number> {
       await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
       const changed = await tx
         .update(conversations)
-        .set({ status: "opted_out", accepted: null, updatedAt: sql`now()` })
+        .set({ status: "opted_out", accepted: null, handledBy: null, updatedAt: sql`now()` })
         .where(and(eq(conversations.id, chat.id), isLive))
         .returning({ id: conversations.id });
       if (changed.length === 0) return;

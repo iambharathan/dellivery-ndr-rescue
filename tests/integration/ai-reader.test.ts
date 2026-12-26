@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { secondReader } from "@/ai/second-reader";
 import type { ChatDeps } from "@/chat/store";
-import { aiCalls } from "@/db/schema";
+import { aiCalls, messages } from "@/db/schema";
+import { ensureTenant } from "@/tms/tenants";
 import { createChatWorld } from "../support/chat";
 import { fakeOpenAi } from "../support/fake-openai";
 
@@ -142,8 +143,24 @@ describe("when the AI does not help", () => {
 
   it("stops asking when the daily limit is used up", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const chat = await chatWithAi(() => ({ says: ["deliver"], day: "tomorrow" }), {}, 2);
+    // One account may use half of the limit.
+    const chat = await chatWithAi(() => ({ says: ["deliver"], day: "tomorrow" }), {}, 4);
     for (let i = 0; i < 4; i++) expect(await chat.say(HARD)).toContain("Sat 26 Dec");
     expect(chat.requests).toHaveLength(2);
+  });
+
+  it("keeps help for the others when one account has used up its half", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db, start, tenant } = await createChatWorld();
+    const { ask, requests } = await fakeOpenAi(() => ({ says: ["deliver"] }));
+    const read = secondReader({ db, ask, dailyLimit: 4 });
+    const other = await ensureTenant(db, { apiKey: "another-account", kind: "eval", name: "other" });
+    const { conversationId } = await start();
+    const [message] = await db.select().from(messages);
+    const askFor = (tenantId: string) => read({ id: message!.id, text: HARD, tenantId, conversationId, question: null, parcel: [] });
+    for (let i = 0; i < 3; i++) await askFor(tenant.id);
+    expect(requests).toHaveLength(2);
+    for (let i = 0; i < 3; i++) await askFor(other.id);
+    expect(requests).toHaveLength(4);
   });
 });

@@ -8,6 +8,7 @@ import { ensureTenant } from "@/tms/tenants";
 import { receiveMessage, startConversation } from "./converse";
 import type { ChatDeps } from "./store";
 import { ChatBusy } from "./lease";
+import { noteTestRun } from "./test-runs";
 
 /**
  * The two test hooks of the assignment. Paths, field names and replies are exactly the ones it names:
@@ -43,6 +44,7 @@ export function startHook(deps: HookDeps, request: Request): Promise<Response> {
     const { awb, tms_api_key: apiKey } = body.data;
 
     const tenant = await ensureTenant(deps.db, { apiKey, kind: "eval", name: "Test run" });
+    await noteTestRun(deps.db, tenant.id);
     try {
       const deadline = Date.now() + BUDGET_MS;
       const started = await startConversation(deps, { tenantId: tenant.id, awb, channel: "eval" }, { deadline });
@@ -62,16 +64,18 @@ export function messageHook(deps: HookDeps, conversationId: string, request: Req
     if (!body.success) return problem(400, 'Send JSON like {"text": "..."}, with at most 4000 characters');
 
     // Real customers' chats cannot be reached from here, not even with a leaked id.
-    const isTestRun =
-      z.uuid().safeParse(conversationId).success &&
-      (await deps.db.query.conversations.findFirst({
-        where: and(eq(conversations.id, conversationId), eq(conversations.channel, "eval")),
-        columns: { id: true },
-      }));
-    const answer =
-      isTestRun &&
-      (await receiveMessage(deps, { conversationId, text: body.data.text }, { deadline: Date.now() + BUDGET_MS }));
+    const chat = z.uuid().safeParse(conversationId).success
+      ? await deps.db.query.conversations.findFirst({
+          where: and(eq(conversations.id, conversationId), eq(conversations.channel, "eval")),
+          columns: { tenantId: true },
+        })
+      : undefined;
+    if (!chat) return problem(404, "Unknown conversation");
+    await noteTestRun(deps.db, chat.tenantId);
+    const answer = await receiveMessage(deps, { conversationId, text: body.data.text }, { deadline: Date.now() + BUDGET_MS });
     if (!answer) return problem(404, "Unknown conversation");
+    // The answer can take a while. The quiet minute begins now.
+    await noteTestRun(deps.db, chat.tenantId);
     return Response.json({ messages: answer.messages.map((text) => ({ text })) });
   });
 }

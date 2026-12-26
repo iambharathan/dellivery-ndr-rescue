@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Decision } from "@/agent/decide";
 import type { Language } from "@/agent/language";
-import { write, type Part } from "@/agent/messages";
+import { write, type Part, type Voice } from "@/agent/messages";
 import type { Reading } from "@/agent/reading";
 import type { ChatStatus } from "@/agent/state";
 import type { SecondReader } from "@/ai/second-reader";
@@ -15,6 +15,8 @@ import {
   type Conversation,
   type NdrEvent,
   type Shipment,
+  type Trace,
+  type Translated,
 } from "@/db/schema";
 import type { TmsClient } from "@/tms/client";
 import { factsOf } from "./facts";
@@ -30,6 +32,8 @@ export interface ChatDeps {
   backoff?: { baseMs: number; maxMs: number };
   /** The clock, for tests. */
   now?: () => Date;
+  /** How long a person at the desk waits for the TMS, for tests. */
+  patienceMs?: number;
 }
 
 /** Saves the new state of the chat together with the reply that belongs to it. */
@@ -42,15 +46,14 @@ export async function saveReply(
     language: Language;
     understood?: Understood;
     /** Why this happens, when it is not the answer to a message. For the timeline. */
-    event?: { kind: string; summary: string };
+    event?: { kind: string; summary: string; actor?: string };
     /** What else has changed about the chat. */
-    also?: Partial<Pick<Conversation, "accepted" | "remindedAt">>;
+    also?: Partial<Pick<Conversation, "accepted" | "remindedAt" | "handledBy" | "handledAt">>;
   },
 ): Promise<string[]> {
   const { chat, token, decision, language, understood } = input;
   return db.transaction(async (tx) => {
     const { shipment, event } = await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
-    const text = write(decision.reply, { language, facts: factsOf(shipment, event), now: now() });
     const isNewStatus = decision.status !== chat.status;
     await updateChat(tx, chat.id, token, {
       state: decision.state,
@@ -60,11 +63,11 @@ export async function saveReply(
       ...(isNewStatus ? { resolvedAt: decision.status === "resolved" ? now() : null } : {}),
     });
     if (understood) await explain(tx, understood, decision.rule);
-    if (input.event) await addToTimeline(tx, chat, input.event.kind, "agent", input.event.summary);
-    if (text) await addMessage(tx, chat, { sender: "agent", text, trace: { rule: decision.rule, language, says: says(decision.reply) } });
+    if (input.event) await addToTimeline(tx, chat, input.event.kind, input.event.actor ?? "agent", input.event.summary);
+    const said = await addReply(tx, chat, decision, { language, facts: factsOf(shipment, event), now: now() });
     const summary = isNewStatus && STATUS_ON_TIMELINE[decision.status];
     if (summary) await addToTimeline(tx, chat, `chat.${decision.status}`, "agent", summary);
-    return text ? [text] : [];
+    return said;
   });
 }
 
@@ -74,6 +77,20 @@ const STATUS_ON_TIMELINE: Partial<Record<ChatStatus, string>> = {
   closed: "Ended politely",
   opted_out: "Customer opted out: no more messages",
 };
+
+/** What the agent says to the customer. Returns the messages: one, or none when there is nothing to say. */
+export async function addReply(tx: Tx, chat: Conversation, { rule, reply }: Decision, voice: Voice): Promise<string[]> {
+  const { text, english } = translated(reply, voice);
+  if (!text) return [];
+  await addMessage(tx, chat, { sender: "agent", text, trace: { rule, says: says(reply), english } });
+  return [text];
+}
+
+/** A reply in the customer's language, and in English for the ops team. */
+export function translated(reply: Part[], voice: Voice): Translated {
+  const text = write(reply, voice);
+  return voice.language === "en" ? { text } : { text, english: write(reply, { ...voice, language: "en" }) };
+}
 
 function says(reply: Part[]): string[] {
   return reply.map((part) => (part.say === "question" ? `ask: ${part.question.ask}` : part.say));
@@ -109,7 +126,7 @@ export async function reload(db: Db, chat: Conversation): Promise<Conversation> 
 export async function addMessage(
   tx: Tx,
   chat: Conversation,
-  message: { sender: "customer" | "agent" | "ops"; text: string; trace?: Record<string, unknown> },
+  message: { sender: "customer" | "agent" | "ops"; text: string; trace?: Trace; clientId?: string },
 ): Promise<number> {
   const [saved] = await tx
     .insert(messages)
@@ -148,6 +165,12 @@ export interface Understood {
 }
 
 /** Keeps what the agent understood next to the customer's message, so ops can see why it acted. */
-export async function explain(tx: Tx, { messageId, reading, readBy }: Understood, rule: string): Promise<void> {
-  await tx.update(messages).set({ trace: { reading, readBy, rule } }).where(eq(messages.id, messageId));
+export async function explain(
+  tx: Tx,
+  { messageId, reading, readBy }: Understood,
+  rule: string,
+  /** What a person could answer. */
+  suggestion?: Translated,
+): Promise<void> {
+  await tx.update(messages).set({ trace: { reading, readBy, rule, suggestion } }).where(eq(messages.id, messageId));
 }

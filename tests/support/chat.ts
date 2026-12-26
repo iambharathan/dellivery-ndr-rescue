@@ -1,6 +1,8 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { conversations, messages, shipments, type Conversation, type Shipment } from "@/db/schema";
-import { receiveMessage, reportSettled, startConversation } from "@/chat/converse";
+import type { DeskUser } from "@/chat/desk";
+import { conversations, messages, opsUsers, shipments, type Conversation, type Shipment } from "@/db/schema";
+import { reportSettled } from "@/chat/changes";
+import { receiveMessage, startConversation } from "@/chat/converse";
 import type { ChatDeps } from "@/chat/store";
 import { tmsForTenant } from "@/tms/tenants";
 import { settleDue } from "@/writes/settle";
@@ -62,6 +64,18 @@ export async function createChatWorld(options: WorldOptions = {}) {
     startAgain,
     /** Creates a failed delivery in the TMS and starts a chat about it. */
     start: (ndr: Partial<FakeNdr> = {}, channel?: Conversation["channel"]) => startAgain(tms.addNdr(apiKey, ndr).awb, channel),
+    /** Somebody from the ops team. */
+    async person(username: string): Promise<DeskUser> {
+      const [user] = await db.insert(opsUsers).values({ username, passwordHash: "not needed here" }).returning();
+      return { id: user!.id, username };
+    },
+    /** As if the person who has this chat had done nothing for so long. */
+    async leftAloneFor(minutes: number, chat: { conversationId: string }): Promise<void> {
+      await db
+        .update(conversations)
+        .set({ handledAt: sql`now() - ${minutes} * interval '1 minute'` })
+        .where(eq(conversations.id, chat.conversationId));
+    },
     /** As if nothing had happened in these chats for so long. */
     async silentFor(minutes: number, ...chats: { conversationId: string }[]): Promise<void> {
       await db

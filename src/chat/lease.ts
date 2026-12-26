@@ -71,7 +71,8 @@ export async function updateChat(
 ): Promise<Conversation> {
   const [chat] = await tx
     .update(conversations)
-    .set({ ...values, updatedAt: sql`now()` })
+    // After STOP there is nothing left to do here, for nobody.
+    .set({ ...values, ...(values.status === "opted_out" ? { handledBy: null } : {}), updatedAt: sql`now()` })
     .where(
       and(
         mine(conversationId, token),

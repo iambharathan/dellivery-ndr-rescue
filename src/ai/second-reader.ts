@@ -1,4 +1,4 @@
-import { gte, sql } from "drizzle-orm";
+import { count, eq, gte, sql } from "drizzle-orm";
 import type { SecondReading } from "@/agent/combine";
 import { askedPart, type Question } from "@/agent/state";
 import type { Db } from "@/db/client";
@@ -25,11 +25,15 @@ export type SecondReader = (message: {
   parcel: string[];
 }) => Promise<SecondReading | null>;
 
+/** Of the calls of a day, for one TMS account. So the visitors of the public test page cannot use up the help of all others. */
+const LARGEST_SHARE = 0.5;
+
 export function secondReader({ db, ask, dailyLimit }: { db: Db; ask: AskModel; dailyLimit: number }): SecondReader {
   return async ({ id, text, tenantId, conversationId, question, parcel }) => {
     try {
-      if ((await callsToday(db)) >= dailyLimit) {
-        log.warn("ai.daily_limit", { limit: dailyLimit });
+      const today = await callsToday(db, tenantId);
+      if (today.all >= dailyLimit || today.ofTenant >= dailyLimit * LARGEST_SHARE) {
+        log.warn("ai.daily_limit", { limit: dailyLimit, tenant_id: tenantId, ...today });
         return null;
       }
       const masked = mask(text, { asked: askedPart(question), parcel });
@@ -49,10 +53,10 @@ export function secondReader({ db, ask, dailyLimit }: { db: Db; ask: AskModel; d
 }
 
 /** A guard for the wallet: the site is public, and every message can cost money. */
-async function callsToday(db: Db): Promise<number> {
+async function callsToday(db: Db, tenantId: string): Promise<{ all: number; ofTenant: number }> {
   const [row] = await db
-    .select({ calls: sql<number>`count(*)::int` })
+    .select({ all: count(), ofTenant: sql<number>`(count(*) filter (where ${eq(aiCalls.tenantId, tenantId)}))::int` })
     .from(aiCalls)
     .where(gte(aiCalls.at, sql`now() - interval '24 hours'`));
-  return row?.calls ?? 0;
+  return row!;
 }

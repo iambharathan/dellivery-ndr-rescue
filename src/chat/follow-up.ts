@@ -40,6 +40,8 @@ export async function followUp(
     .where(
       and(
         eq(conversations.status, "open"),
+        // A person has it: they know best when to write again.
+        isNull(conversations.handledBy),
         isNull(conversations.accepted),
         lt(conversations.updatedAt, sql`now() - ${waitMinutes} * interval '1 minute'`),
         // At night we can still call a person.
@@ -56,7 +58,7 @@ export async function followUp(
     try {
       const status = await withChat(deps.db, id, Date.now(), async (chat, token) => {
         // Did the customer answer just now? Then there is nothing to remind them of.
-        if (chat.status !== "open" || chat.updatedAt.getTime() !== updatedAt.getTime()) return null;
+        if (chat.status !== "open" || chat.handledBy || chat.updatedAt.getTime() !== updatedAt.getTime()) return null;
         return nextStep(deps, { chat, token, now, deadline });
       });
       if (status === "open") done.reminded++;

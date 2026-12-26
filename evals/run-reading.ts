@@ -52,7 +52,7 @@ const results = await inParallel(messages, 8, async ({ language, text, asked = n
   const rules = read(text, { asked: partAsked(asked), names: [] });
   const masked = values.unmasked ? open(text) : mask(text, { asked: partAsked(asked) });
   const question = lastQuestion(asked);
-  const call = needsSecondReader(rules) ? await ask(masked, question) : null;
+  const call = needsSecondReader(rules, text) ? await ask(masked, question) : null;
   const second = call?.answer ? toReading(call.answer, masked, text) : null;
   const both = combine(rules, second, question);
   return { language, text, expect, seen: masked.text, call, both, alone: judge(rules, expect, asked), together: judge(both, expect, asked) };
