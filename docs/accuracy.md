@@ -39,6 +39,7 @@ A judge that always says yes would also give 300 of 300. So [we test the judge](
 | While our fake TMS loses 40% of its replies to writes | 300 of 300, every change made once |
 | With each of the eight remarks that couriers write in the client's data, because the remark decides what the agent asks first | 2,400 of 2,400 |
 | 36 of them, nine kinds of chat in four languages, through the two test hooks on both real sandboxes at the same time. With the rules alone | 72 of 72 |
+| The same 36 on the live site, with the AI | 36 of 36 |
 
 ## Customers who are played by an AI
 
@@ -87,6 +88,10 @@ On 26 December 2026 we wrote 289 chats in the style of the samples, but with oth
 **A yes that is none.** While we repaired these, we found something worse. "Please correct my address" was read as a yes, because of the word "correct". So we wrote [276 sentences](../evals/yes-or-not.ts) that have a yes-word in them and agree to nothing: "How do I confirm?", "I will confirm", "OK if it is free", "theek karo" (put it right). **137 of them would have booked a delivery.** The AI would not have saved us, because it is only asked when the rules do not know a word, and here they knew them all.
 
 Now a yes inside a question is no yes, "I will confirm" means later, and "if" is no harmless word any more. [A test](../tests/unit/no-wrong-yes.test.ts) says all 276 sentences to each of the four questions that a yes can answer: nothing may change. The same test holds 514 ways to say yes. 506 are understood at once (375 before), and the other eight are asked again on purpose.
+
+**A city in the address.** No customer in the sample chats names a city, and none in ours. Real people do: "MG Road, Bangalore-560034". We noticed it when we played a customer by hand on the live site. So we wrote 33 such addresses, and only 8 of them were read right. In 10 the agent asked for a pincode that was already there, and in 15 the city or the state stayed in the street. After the repair we wrote 28 more, and all 28 were right the first time.
+
+**An address like a form.** "House no: 45, Street: MG Road, Landmark: SBI ATM". Of 26 such messages 13 were right, because the labels ended up in the street. Now 24 are. In the other two nobody can tell which part is the landmark, so the agent asks for one. [A test](../tests/unit/addresses.test.ts) keeps all these addresses.
 
 All of this is repaired and tested on every change, so 88% is the honest number, and not the 100% of today.
 
