@@ -66,7 +66,7 @@ curl -X POST http://localhost:3000/api/eval/conversations/<conversation_id>/mess
 # {"messages":[{"text":"Please check: ..."}]}
 ```
 
-The second one answers only when the write to the TMS is finished. That can take up to four minutes if the TMS is silent or its rate limit is used up, so please allow a long timeout.
+The second one answers only when the write to the TMS is finished. Normally that takes a second. If the TMS gives no clear answer ten times in a row, about 40 seconds, the agent says "not confirmed yet" and goes on in the background. Only when the TMS's rate limit is used up can an answer take longer, up to four minutes, so please allow a long timeout.
 
 ## Tests
 

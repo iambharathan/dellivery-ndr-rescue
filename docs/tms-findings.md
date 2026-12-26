@@ -22,6 +22,9 @@ The findings marked ✔ are also written as tests in [`tests/contract`](../tests
 | One write got no reply at all: a repeat of a booking that was already made. We gave up after 30 seconds | We wait 5 seconds. Then we look at the parcel, and only send again if the change is not there |
 | Normal replies take 0.1 to 0.2 seconds. The slowest took 3.1 | 5 seconds is enough for every reply that is still coming |
 | All 96 new bookings got their reply. The assignment says that the TMS in its tests sometimes loses one | Our fake TMS fails on purpose in seven ways. In four of them it does the work and we do not hear about it |
+| On 26 December, from 3 PM on, every change got a 500, for more than an hour. Reading still worked | After ten tries we stop, about 40 seconds. The customer reads "not confirmed yet", the background job goes on, and every page of the console has a red line |
+
+The last one taught us something. When we saw it on the live site, our test hook kept trying for four minutes, and five open changes used up all 30 calls of every minute, so everybody else had to wait too. The rule with the ten tries is from that afternoon.
 
 ## The rate limit
 

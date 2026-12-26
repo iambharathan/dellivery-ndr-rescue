@@ -249,7 +249,7 @@ It may be called twice at the same time, or not at all for a while. Every chat a
 
 | What | What happens then |
 | --- | --- |
-| The TMS answers 500, or not at all | Try again with growing pauses. If the time runs out, the customer reads "not confirmed yet". The job goes on, and writes again when it knows. After six hours a person looks |
+| The TMS answers 500, or not at all | Try again with growing pauses, ten times. Then we look at the parcel once more, and the customer reads "not confirmed yet". The job goes on, and writes again when it knows. After six hours a person looks. [This has really happened](docs/tms-findings.md#when-it-fails) |
 | The TMS did it, but the reply is lost | We find the change on the parcel and confirm it |
 | The TMS says no | Changes that were waiting behind it stop as well. After a failed address fix, a booking would send the courier to the wrong door. The customer gets a new question |
 | The 30 calls of this minute are used up | We wait for the next minute. Background work may use only 20 of them, so a customer comes first |
@@ -283,10 +283,10 @@ It may be called twice at the same time, or not at all for a while. Every chat a
 | Fixed texts | Replies written by the AI | A brand has already paid for a promise that somebody made. And a "yes" only counts if we know exactly what the customer has read | It sounds less natural. A new language needs new texts and new word lists |
 | Rules first, then the AI | The AI for every message | Free, instant, the same every time. STOP must not depend on another company. When the AI is down, the agent still works | Two readers to look after, and lists of words that grow |
 | One app and one database | A queue, workers, a cache | Fewer parts that can fail. The yes and its change fit into one transaction, which two systems cannot do | Background work moves in steps of one minute. If the database is down, everything is |
-| Our own 440 lines for "exactly once" | A workflow engine such as Temporal | We can read, explain and test every line, and need no other server | We answer for its correctness ourselves. Hence the chaos test |
+| Our own 450 lines for "exactly once" | A workflow engine such as Temporal | We can read, explain and test every line, and need no other server | We answer for its correctness ourselves. Hence the chaos test |
 | Reading the feed every minute | The TMS's webhook | "It drops events sometimes, so poll anyway", says the TMS team | Up to a minute later, and one of the 30 calls |
 | The browser asks every 3 to 4 seconds | Websockets | No other service, and it survives every kind of network. The question is so small that it costs almost nothing | New messages can be 4 seconds late |
-| The hook waits until the TMS is done, up to four minutes | A quick answer, and the rest later | The assignment asks for it, and it is honest: "done" means done | Long requests when the TMS is bad |
+| The hook waits until the TMS is done: ten tries, and up to four minutes if the rate limit is used up | A quick answer, and the rest later | The assignment asks for it, and it is honest: "done" means done | Long requests when the TMS is bad |
 | The link is the customer's login | A code by SMS | Nobody makes an account to get a parcel | Whoever has the link can read this one chat |
 | One login that everybody knows, on the live site | An account for each reviewer | Reviewers must get in without asking | Everybody can see the test chats and change the settings of a brand. There is no real customer in it, and test runs always use the standard settings |
 | Tables are changed while the app is built | A separate step | One push is one release, and nobody can forget it | For a moment the old code works on the new tables. So a change may only add something |
