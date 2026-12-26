@@ -10,7 +10,7 @@ The desk works together with the agent. People see every conversation while it h
 
 **The full timeline** of a parcel has everything: the failed attempt, each message, each call to the TMS with its reply or its silence, and every click of the team.
 
-**The numbers** are explained [below](#how-we-count).
+**The numbers** are explained [below](#how-we-count). **Accuracy** shows how often the agent gets it right in our tests, with the chats that went wrong, see [the accuracy report](accuracy.md). **Brands** has the [settings per brand](#settings-per-brand).
 
 ## Taking over
 
@@ -29,6 +29,22 @@ Either the agent writes or a person does, never both.
 **When the TMS never answers.** After six hours without a clear answer nobody knows whether a change was made. The chat then shows a red box with two buttons, and both look at the parcel in the TMS first. "Check and try again" sends the change only if it is not there. "Give up on it" frees the parcel only if the TMS shows that it is not there.
 
 **Test runs are protected.** Chats that come in over the test hooks can be watched live, but nobody can step in before the run has been quiet for a minute.
+
+## Settings per brand
+
+Each brand has its own idea of how somebody should write in its name. The page "Brands" shows them with an example that changes while you choose.
+
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| Tone | Friendly, formal, casual | Changes the greeting, the reminder and the good news, in all four languages. Questions stay the same for everybody, because a "yes" depends on them |
+| What the agent may do without a person | Correct the address, switch to online payment, send the parcel back | If it may not, it still collects everything, for example the whole new address. Then a person decides, with the form already filled in. For online payment it says that this order can only be paid in cash |
+| Languages it writes | At least one of the four | It still reads all four, and answers in the nearest language that is allowed |
+
+- **Two things no brand can switch off:** a new delivery slot, because that is what the agent is for, and STOP.
+- **No free text.** A brand that could write its own sentences could also write a promise, and nobody may promise money.
+- **It counts at once,** from the next message on, also in chats that have begun. If a brand no longer allows something that we have just offered, a "yes" to it goes to a person.
+- **Test runs over the hooks always use the standard settings.** Every reviewer can log in to this console, and nobody should be able to break a test from there.
+- Beside each parcel, the console shows what is different from the standard. The page says who changed it last, and has a button back to the standard.
 
 ## The customer's side
 
@@ -59,6 +75,7 @@ The numbers come from what the TMS has confirmed, not from what a chat says abou
 | Time to resolve | Median, from the failed attempt to the confirmation by the TMS |
 | First contact | Median, from the failed attempt to our first message, and the share within 30 minutes |
 | By the agent alone | Resolved without anybody from the team in the chat |
+| Cost per rescue | What all our messages and all readings of the AI have cost, divided by the rescued parcels. Those who never answer are counted in. See [what a rescue costs](accuracy.md#what-a-rescue-costs) |
 
 **When does the clock start?** With the failed attempt. Two cases are different. If the attempt failed before the agent was connected to that TMS account, the clock starts with the connection. In test runs over the hooks it starts with our first message, because testers pick old failures.
 

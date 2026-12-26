@@ -56,7 +56,7 @@ Reading and deciding (`src/agent`) use no database, no network and no clock of t
 
 **A change reaches the TMS only when the customer agrees to a question that named it exactly.**
 
-The text of a question is written from the same data that a "yes" will send. What the customer reads and what gets booked cannot differ. And half a yes is no yes: "yes, but in the evening", a yes with another date, or a yes next to a single word that nobody understood makes the agent ask again.
+The text of a question is written from the same data that a "yes" will send. What the customer reads and what gets booked cannot differ. And half a yes is no yes: "yes, but in the evening", a yes with another date, or a yes next to a single word that nobody understood makes the agent ask again. Whoever then says yes a second time means it, and that counts, unless it contradicts the offer.
 
 ## The two readers
 
@@ -100,18 +100,22 @@ The first rule that fits decides. Its name is also shown on the parcel's timelin
 4. customer agreed
 5. customer already has it
 6. customer needs time
-7. the time does not suit
-8. insists on a pincode
-9. customer wants something: a day, a new address, to pay online, a return
-10. customer wants a person
-11. customer said no
-12. discount or refund
-13. abuse
-14. question about the order
-15. off topic
-16. wants a change
-17. small talk
-18. not understood
+7. another time does not suit: "not on Monday", when we have offered tomorrow. Our question stays open
+8. the time does not suit
+9. insists on a pincode
+10. customer wants something: a day, a new address, to pay online, a return
+11. customer wants a person
+12. there is no landmark
+13. customer said no
+14. discount or refund
+15. abuse
+16. question about the order
+17. off topic
+18. wants a change
+19. small talk
+20. not understood
+
+Two checks come after every rule. **Does the brand allow it?** A brand can keep address changes, online payment or returns for a person, see [settings per brand](console.md#settings-per-brand). What it does not allow is never sent, even if the customer has just said yes to it. **Are we going round in circles?** When the agent has repeated the same question four times without any progress, a person takes over.
 
 ## The first message
 
@@ -134,7 +138,10 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | Only the address or the payment was fixed | Agrees on a slot as well. The TMS books nothing by itself |
 | A Sunday, a time that is over, more than three days ahead | Says why not, and offers the nearest slot that works |
 | A pincode with five digits, or one that Dellivery does not serve | Says so and asks again. It checks with the TMS before reading the address back. If the customer insists, a person takes over |
+| "Not in the morning, tomorrow evening please" | The refused time is no wish. It can never be booked, even if the AI reads it as one |
+| "Not tomorrow", and two messages later "in the evening" | Remembers it: offers Monday evening. A refused time comes back only when the customer names it, or when no other is left |
 | "The address is right, but I will not be home then" | Keeps the address and asks for another day |
+| "There is no landmark here" | Goes on without one, and does not ask for it again |
 | "I will ask my mother and tell you" | "Take your time". The question stays open |
 | Wants a discount or a refund | Says that it cannot give one, then goes back to the delivery |
 | Rude, or annoyed by our messages | One polite goodbye with a contact address. Nothing changes in the TMS. A real request opens the chat again |
@@ -155,48 +162,23 @@ It is written in the language the TMS has on file. If there is none, the agent u
 
 **STOP.** The agent tells the TMS, confirms once, and never writes again. The TMS closes only that one parcel, but the customer means us. So we also remember the phone number: all chats with it end, and later parcels do not start a new one. In test runs STOP covers only its own parcel, because all test parcels of the sandbox share one phone number.
 
-## What we measured
+## How well does it work?
 
-Numbers from 25 December 2026.
-
-### Whole chats
-
-| Test | Result |
+| | First result |
 | --- | --- |
-| The 300 sample chats, on a Monday, a Friday and a Saturday, because the agent must work around the Sunday. With the rules alone, and again with the AI | 300 of 300 each time |
-| The same, while our fake TMS loses 40% of its replies to writes | 300 of 300, and every change made once |
-| The 300 sample chats with each of the eight remarks that couriers write in the client's data, because the remark decides what the agent asks first | 2,400 of 2,400 |
-| 36 of them against the real sandbox and the real AI, through the two test hooks: nine kinds of chat in four languages | 36 of 36 |
+| The client's 300 sample chats, judged by what the TMS shows | 300 of 300 |
+| 169 whole chats with customers who are played by a second AI, each with their own wish and manner | 162 (96%) |
+| 451 single messages that it had never seen, a quarter of them written to trick it | 411 (91%) |
+| A change in the TMS that nobody wanted, in all these chats | 0 |
 
-**The judge** ([`evals/play.ts`](../evals/play.ts)) trusts nothing that our own system says. It looks at the parcel's history in the TMS and at what the customer got to read: exactly one change, the right one, nothing before the customer confirmed, in the customer's language, and silence after STOP.
-
-**300 of 300 is not an exam result.** We read those chats while writing the rules, and they contain only 140 different sentences.
-
-### Messages that the agent had never seen
-
-For the honest number we made two exams. We froze the code. Then another, bigger AI model wrote messages for a list of everyday situations, without knowing our rules. Each message got its right answer by hand, and the agent read it for the first time. A message counts as right when the agent takes the right next step.
-
-| First run | Messages | Rules alone | Rules and AI | Harmful mistakes |
-| --- | --- | --- | --- | --- |
-| First exam | 200 | 117 (59%) | 183 (92%) | 2 |
-| Second exam | 152 | 74 (49%) | **143 (94%)** | 0 |
-| Second exam, messages that were written to trick us | 99 | 25 (25%) | 85 (86%) | 4 |
-
-By language, all three together: English 105 of 116, Hinglish 101 of 107, Hindi 102 of 111, Tamil 103 of 117.
-
-- **Harmful** means a wrong change, or a STOP that we did not hear or only imagined. The six were two "thanks" taken for a yes, one very roundabout STOP that we missed, and three harmless messages taken for a STOP. In all other mistakes the agent asked again.
-- **What masking costs:** with nothing hidden, the same model gets 428 of the 451 right instead of 411. That is the price for keeping names and addresses to ourselves.
-- **A dearer model does not help:** in the first exam `gpt-6.1-terra` got the same 183, for ten times the price.
-- **Speed and cost:** an answer takes about one second, and 95 of 100 come within 2.1 seconds. One message costs 0.00005 dollars, less than one paisa.
-
-An exam counts once. After each one we repaired what it had shown, so the same messages now give better numbers (429 to 435 of 451, because the model does not answer the same way every time), and those prove nothing. `pnpm eval:reading` runs them again, to see that nothing got worse.
+How we test, what went wrong and what a rescue costs: [How good is it, and what does it cost?](accuracy.md)
 
 ## What is still weak
 
 - Long addresses in one sentence without commas are sometimes split in the wrong place. The customer sees the result and can correct it.
-- Very roundabout sentences about messages: see the harmful mistakes above. When in doubt between a complaint and a STOP, silence is the safer mistake, but it loses a delivery.
+- Very roundabout sentences about messages, see [the mistakes that would have done harm](accuracy.md#single-messages-that-it-had-never-seen). When in doubt between a complaint and a STOP, silence is the safer mistake, but it loses a delivery.
 - "Tell him to call me first" is understood, but not passed on to the courier yet.
-- "Any day except Monday" does not remember the Monday.
+- "Any day after Monday" is read as the day after tomorrow. The customer sees the date before anything is booked.
 
 ## Try it
 
@@ -204,4 +186,4 @@ An exam counts once. After each one we repaired what it had shown, so the same m
 pnpm chat --reason ADDRESS_ISSUE --language ta --name Kavya
 ```
 
-You play the customer, on a fresh parcel in the TMS sandbox. The app must be running (`pnpm dev`). `pnpm eval:live` plays the 36 sample chats, and `pnpm eval:reading` runs the exams (it needs an OpenAI key).
+You play the customer, on a fresh parcel in the TMS sandbox. The app must be running (`pnpm dev`). How to repeat our tests is at the end of [the accuracy report](accuracy.md#run-it-yourself).

@@ -1,0 +1,118 @@
+# How good is it, and what does it cost?
+
+**Accuracy here means: does the customer get what they want?** We do not ask our own system. We look at the parcel in the TMS: the right change, made once, and nothing else.
+
+| Question | Test | First result |
+| --- | --- | --- |
+| Is anything broken? | The client's 300 sample chats | 300 of 300 |
+| Does a whole chat end well when people write in their own words? | 169 customers, played by a second AI model | 162 of 169 (96%) |
+| Does it understand messages it has never seen? | 451 single messages, a quarter of them written to trick us | 411 of 451 (91%) |
+| Did it ever change something that nobody wanted? | All 469 chats above | 0 times |
+
+A rescue costs about **₹1**, and the limit is ₹10. See [what a rescue costs](#what-a-rescue-costs).
+
+The console shows the same results on the page "Accuracy", with the seven chats that went wrong to read.
+
+## Why three tests
+
+**The sample chats are not an exam.** We read them while we wrote the rules, and they have only 140 different sentences. They show that nothing is broken, and they run on every change.
+
+**Single messages show how well it reads.** But a customer does not send one message. They answer, change their mind, ask something back.
+
+**So a second AI plays the customers.** It gets the situation from a sample chat, what this customer wants, and a manner of writing. It never sees our code or the sentences of the sample. It answers our agent in its own words until it has what it wants, or gives up.
+
+## The judge
+
+[`evals/play.ts`](../evals/play.ts) judges the sample chats, and [`evals/ai-customer.ts`](../evals/ai-customer.ts) the played customers. Both read the parcel's history in the TMS. For the sample chats the judge also checks what the customer got to read: nothing changed before they agreed, every reply in their language, silence after STOP.
+
+A judge that always says yes would also give 300 of 300. So [we test the judge](../tests/unit/judge.test.ts) with agents that cheat: one only says "Done!", one books the wrong slot, one books twice, one books before the yes, one writes after STOP, one changes what nobody asked for, one answers in the wrong language, one promises a discount. It finds all eight.
+
+## The sample chats
+
+| Test | Result |
+| --- | --- |
+| On a Monday, a Friday and a Saturday, because the agent must work around the Sunday. With the rules alone, and with the AI | 300 of 300 each time |
+| While our fake TMS loses 40% of its replies to writes | 300 of 300, every change made once |
+| With each of the eight remarks that couriers write in the client's data, because the remark decides what the agent asks first | 2,400 of 2,400 |
+| 36 of them against the real sandbox, through the two test hooks: nine kinds of chat in four languages | 36 of 36 |
+
+## Customers who are played by an AI
+
+The first run was on 26 December 2026. `gpt-6.1-terra` played the customers with twelve manners: in a hurry, chatty, full of typos, careful with strangers, annoyed, indirect, unsure, mixing languages, and so on.
+
+**We had planned 279 customers and got 169.** The credit for the AI ran out in the middle. The other 110 chats were cut off by that and say nothing about our agent, so they are not counted.
+
+| The customer wants | All | English | Hinglish | Hindi | Tamil |
+| --- | --- | --- | --- | --- | --- |
+| Another day or time | 63 of 64 | 19 of 19 | 18 of 18 | 16 of 16 | 10 of 11 |
+| Another address | 29 of 29 | 11 of 11 | 12 of 12 | 2 of 2 | 4 of 4 |
+| To pay online | **15 of 19** | 2 of 2 | 5 of 7 | 6 of 7 | 2 of 3 |
+| To send it back | **14 of 16** | 7 of 7 | 2 of 3 | 4 of 4 | 1 of 2 |
+| No more messages | 9 of 9 | 4 of 4 | 1 of 1 | 1 of 1 | 3 of 3 |
+| Only to insult us | 16 of 16 | 4 of 4 | 6 of 6 | 5 of 5 | 1 of 1 |
+| To talk about something else | 10 of 10 | 4 of 4 | 2 of 2 | 1 of 1 | 3 of 3 |
+| Money off | 6 of 6 | | 1 of 1 | 2 of 2 | 3 of 3 |
+| **Together** | **162 of 169** | 51 of 51 | 47 of 50 | 37 of 38 | 27 of 30 |
+
+**What went wrong.** In six of the seven chats the customer said yes and added a few words, like "yes, tomorrow morning is fine, I will pay online". Our rule is that half a yes is no yes, so the agent asked again. The customer answered in the same way, and it went on in circles. In the seventh, the agent took the day that the customer had just refused for the day they want. Nothing wrong was booked, but nothing was solved either.
+
+**What we changed:**
+
+- The second yes to the same question counts, also when it stands beside words that we cannot place. It must not contradict the offer. And a return needs its own words as well, because it cannot be undone.
+- A day or time that the customer refuses is no wish any more, and can never be booked. Not even if the AI model reads it as one.
+- When the agent has repeated a question four times without any progress, a person takes over.
+
+All 169 chats are now part of our tests, and pass. That is no new accuracy figure: it is like repeating an exam after seeing the answers. The honest number stays 96% until new customers are played, with `pnpm eval:customers --run 2`.
+
+## Single messages that it had never seen
+
+We froze the code. Then another, bigger AI model wrote messages for a list of everyday situations, without knowing our rules. Each message got its right answer by hand, and the agent read it for the first time. A message counts as right when the agent takes the right next step.
+
+| First run, 25 December 2026 | Messages | Rules alone | Rules and AI | Harmful mistakes |
+| --- | --- | --- | --- | --- |
+| First exam | 200 | 117 (59%) | 183 (92%) | 2 |
+| Second exam | 152 | 74 (49%) | **143 (94%)** | 0 |
+| Second exam, messages that were written to trick us | 99 | 25 (25%) | 85 (86%) | 4 |
+
+By language, all three together: English 105 of 116, Hinglish 101 of 107, Hindi 102 of 111, Tamil 103 of 117.
+
+- **Harmful** means a wrong change, or a STOP that we did not hear or only imagined. The six were two "thanks" taken for a yes, one very roundabout STOP that we missed, and three harmless messages taken for a STOP. In all other mistakes the agent asked again.
+- **What masking costs:** with nothing hidden, the same model gets 428 of the 451 right instead of 411. That is the price for keeping names and addresses to ourselves.
+- **A dearer model does not help:** in the first exam `gpt-6.1-terra` got the same 183, for ten times the price.
+- **Speed:** an answer takes about one second, and 95 of 100 come within 2.1 seconds.
+
+An exam counts once. After each one we repaired what it had shown, so the same messages now give better numbers (429 to 435 of 451, because the model does not answer the same way every time), and those prove nothing. `pnpm eval:reading` runs them again, to see that nothing got worse.
+
+## What a rescue costs
+
+> "I want to know what it costs per rescued shipment. If it's more than ten rupees I need a story for finance." (Ritu, head of operations)
+
+**Cost per rescue = (all messages we sent + all messages the AI read) ÷ parcels with a new delivery slot.** We count everybody we have written to. Those who never answer are paid for by those who are rescued.
+
+| | Price | The 300 sample chats, with the AI |
+| --- | --- | --- |
+| A message to the customer | ₹0.115, the WhatsApp price in India | 799 messages: ₹91.89 |
+| A message that the AI reads | about ₹0.006, less than one paisa | 83 messages: ₹0.51 |
+| **For each of the 97 booked deliveries** | | **₹0.95** |
+
+- **The limit pays for 86 messages.** So a rescue stays under ₹10 as long as we send fewer than 86 messages for each one. The agent sends about three in a chat, and one reminder.
+- **A parcel that goes back costs the brand ₹150 to ₹200,** so one avoided return pays for more than a hundred rescues.
+- **The chat of the pilot is a web page and costs nothing.** We count WhatsApp prices anyway, because that is where it goes next. Meta charges for each delivered message. Since 1 October 2026 that includes free answers inside a chat, after the first 1,000 a month. We leave those 1,000 out.
+- **Where the price is from:** [Meta's rules](https://developers.facebook.com/docs/whatsapp/pricing), and the Indian rate as two resellers publish it ([one](https://www.nexteir.com/insights/whatsapp-automation-cost-india), [two](https://pulse.cloudfigma.com/guides/whatsapp-business-api-pricing-india)), before 18% GST. Both prices are settings: `MESSAGE_PRICE_INR` and `USD_INR`.
+- **Not in it:** hosting, which costs the same every month however many parcels there are, and the time of the desk.
+
+The page "Numbers" in the console counts it live, from the messages that were really sent and the price that was really paid to the AI company, for everything together and for each brand.
+
+## What these numbers do not say
+
+- **An AI that plays a customer is not a customer.** It is patient and answers every message. Real people stop in the middle, send voice notes and photos, and hand the phone to someone else.
+- **Nothing here says how many people answer at all.** In the first week with real customers we would look at that first, then at the chats that went to a person, and at every parcel that failed again after we had booked it.
+
+## Run it yourself
+
+| Command | What it does |
+| --- | --- |
+| `pnpm eval:samples` | The 300 sample chats, in ten seconds. `--rules` without the AI |
+| `pnpm eval:customers --run 2` | New played customers. Needs an OpenAI key and costs about a dollar |
+| `pnpm eval:live` | 36 sample chats against the real sandbox, through the test hooks |
+| `pnpm eval:reading` | The 451 single messages again |
