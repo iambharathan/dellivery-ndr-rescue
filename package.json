@@ -23,6 +23,8 @@
     "chat": "tsx --env-file=.env.local scripts/chat.ts",
     "customers": "tsx --env-file=.env.local scripts/sample-customers.ts",
     "eval:live": "tsx --env-file=.env.local evals/run-live.ts",
+    "eval:samples": "tsx --env-file=.env.local evals/run-samples.ts",
+    "eval:customers": "tsx --env-file=.env.local evals/run-customers.ts",
     "eval:reading": "tsx --env-file=.env.local evals/run-reading.ts",
     "ops:user": "tsx --env-file=.env.local scripts/ops-user.ts",
     "live:customers": "tsx --env-file=.env.live scripts/sample-customers.ts",

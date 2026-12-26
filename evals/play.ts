@@ -24,6 +24,8 @@ export interface Played {
   /** What went wrong, in words. Empty means that everything is as it should be. */
   problems: string[];
   transcript: string[];
+  /** A new delivery is booked at the end. */
+  rescued: boolean;
 }
 
 /** Every change to a parcel leaves one of these in the TMS's own history. */
@@ -51,10 +53,10 @@ export async function play(sample: Sample, agent: Agent, tms: Tms, today: string
   if (tooEarly.length > 0 && !saysYesToOurOffer(sample, messages.join(), today)) {
     problems.push(`changed the TMS before the customer confirmed: ${tooEarly.join(", ")}`);
   }
-  return { sample, awb, transcript, problems };
+  return { sample, awb, transcript, problems, rescued: parcel.status === "REATTEMPT_SCHEDULED" };
 }
 
-const changesOf = (parcel: ParcelState) =>
+export const changesOf = (parcel: ParcelState) =>
   parcel.timeline.map((entry) => entry.event).filter((event) => CHANGES.includes(event));
 
 /**

@@ -37,6 +37,7 @@ const played = await inParallel(samples, 4, async (sample): Promise<Played> => {
     awb: "?",
     problems: [String(error)],
     transcript: [],
+    rescued: false,
   }));
   console.log(`${result.problems.length === 0 ? "✓" : "✗"} ${sample.conversation_id} ${kindOf(sample)} ${result.awb}`);
   return result;
