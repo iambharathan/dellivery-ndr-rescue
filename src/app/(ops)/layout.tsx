@@ -56,8 +56,7 @@ export default async function OpsLayout({ children }: LayoutProps<"/">) {
       )}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
       <footer className="mx-auto w-full max-w-6xl px-4 pb-8 text-xs sm:px-6 leading-5 text-muted">
-        Nobody here is a real customer. The parcels come from the TMS sandbox, and visitors of this site, test runs and
-        the sample customers of the pilot pack answer for them.
+        Nobody here is a real customer. The parcels come from the TMS sandbox, and visitors of this site and test runs answer for them.
       </footer>
     </>
   );

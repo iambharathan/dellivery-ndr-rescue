@@ -26,8 +26,8 @@ export type StoryEntry = { id: string; at: Date } & (
   | { type: "call"; call: typeof tmsCalls.$inferSelect }
 );
 
-/** Everything else is done by the agent, told by the TMS, or comes from the script that plays customers in the sandbox. */
-export const isByAPerson = ({ actor }: { actor: string }) => !["agent", "tms", "script"].includes(actor);
+/** Everything else is done by the agent, or told by the TMS. */
+export const isByAPerson = ({ actor }: { actor: string }) => !["agent", "tms"].includes(actor);
 
 /**
  * Postgres times have microseconds, JavaScript dates only milliseconds. A TMS call and its
