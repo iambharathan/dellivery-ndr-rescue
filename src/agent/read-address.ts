@@ -1,4 +1,4 @@
-import { cityNamed } from "./cities";
+import { CITY_OR_STATE, cityNamed, isState } from "./cities";
 import { findMeaning } from "./meaning";
 import type { AddressParts } from "./reading";
 import { SENTENCE_WORDS } from "./sentence-words";
@@ -33,20 +33,16 @@ export function readAddress(
       rest.push(sentence);
       continue;
     }
-    for (const piece of piecesOf(sentence)) {
+    for (const piece of piecesOf(sentence.replace(LABEL_WITH_A_DASH, "$1: "))) {
       if (piece === "" || piece === PIN) continue;
-      if (namesNoPlace(piece)) {
-        rest.push(piece);
-        continue;
-      }
-      if (TELLS_ABOUT_IT.test(piece) && !/\d/.test(piece)) {
+      if (namesNoPlace(piece) || THEIR_NAME.test(piece) || (TELLS_ABOUT_IT.test(piece) && !/\d/.test(piece))) {
         rest.push(piece);
         continue;
       }
       const found = takeLandmark(piece);
       if (found) parts.landmark ??= found.landmark;
-      const place = withoutLeadIn(found ? found.before : piece);
-      if (place === "") continue;
+      const place = withoutLeadIn(withoutLabel(found ? found.before : piece));
+      if (place === "" || isState(place)) continue;
       const city = cityNamed(place);
       if (city) parts.city = city;
       else if (!looksLikeAPlace(place) || isASentence(place)) rest.push(found ? place : piece);
@@ -84,11 +80,15 @@ const PIN = "¶";
 const PIN_WORD = "(?:\\b(?:pin\\s?code|pin|postal\\s?code|zip(?:\\s?code)?)|पिन\\s?कोड|पिन|பின்\\s?கோடு|பின்)";
 const SMALL = "(?:\\s*(?:is|no|number|hai|है|:|-|=|\\.))*\\s*";
 /** With the word "pincode" in front, any number is meant as one, also a wrong one like 41102. */
-const NAMED_PIN = new RegExp(`${PIN_WORD}${SMALL}(\\d{3}\\s\\d{3}|\\d{3,8})(?!\\d)`, "giu");
-const SIX_DIGITS = /(?<![\d/-])([1-9]\d{2}\s?\d{3})(?![\d/])/g;
-/** "..., near SBI ATM, 40002": a number of this length alone between commas is a mistyped pincode. */
-const LONELY = /(?<=^|[,.;:\n]\s*|sorry,?\s+)(\d{5}|\d{7})(?=\s*(?:$|[,.;\n]|hai|है))/gi;
-const ANY_NUMBER = /(?<!\d)(\d{4,8})(?!\d)/g;
+const NAMED_PIN = new RegExp(`${PIN_WORD}${SMALL}(\\d{3}[\\s-]\\d{3}|\\d{3,8})(?!\\d)`, "giu");
+/** Most people write "Bangalore-560034". But "080-560034" is a phone number. */
+const SIX_DIGITS = /(?<!\d[/–-]?)([1-9]\d{2}\s?\d{3})(?![\d/])/g;
+/** "..., near SBI ATM, 40002", "Pune-41102": a number of this length alone, or after a city, is a mistyped pincode. */
+const LONELY = new RegExp(
+  `(?<=^|[,.;:\\n]\\s*|sorry,?\\s+|(?<![\\p{L}\\p{M}])(?:${CITY_OR_STATE})\\s*[–-]?\\s*)(\\d{5}|\\d{7})(?=\\s*(?:$|[,.;\\n]|hai|है))`,
+  "giu",
+);
+const ANY_NUMBER = /(?<!\d)(\d{3}[\s-]\d{3}|\d{4,8})(?!\d)/g;
 /** "400021 or 400022": we cannot choose for them, so we take neither and ask. */
 const EITHER = /(?<!\d)[1-9]\d{2}\s?\d{3}[\s,]+(?:or|ya|या|அல்லது)[\s,]+[1-9]\d{2}\s?\d{3}(?!\d)/giu;
 const NOT_THIS = /(?:not|wrong)\s*$/i;
@@ -104,8 +104,9 @@ function takePincode(text: string, asked: AddressQuestion | null): { pincode: st
     // "It was 110015, now 110016": the last one counts.
     const last = wanted.at(-1);
     if (!last) continue;
-    const body = `${text.slice(0, last.index)}, ${PIN} , ${text.slice(last.index + last[0].length)}`;
-    return { pincode: last[1]!.replace(/\s/g, ""), body };
+    const before = text.slice(0, last.index).replace(/(?:[\s:=#/–-]|\s(?:and|aur|और|மற்றும்)(?=\s))+$/iu, "");
+    const body = `${before}, ${PIN} , ${text.slice(last.index + last[0].length)}`;
+    return { pincode: last[1]!.replace(/\D/g, ""), body };
   }
   return { pincode: null, body: text };
 }
@@ -149,6 +150,22 @@ export function saysThereIsNone(text: string): boolean {
   return sentencesOf(text).some((sentence) => piecesOf(sentence).some(namesNoPlace));
 }
 
+/** People answer like a form: "House no: 45, Street: MG Road, City - Pune". Only a number needs its label: "Lane: 4". */
+const LABEL =
+  "(?:street|road|lane|area|locality|colony|society|building|apartment|city|town|state|district|address(?:\\s+line)?\\s*\\d?" +
+  "|gali|sadak|mohalla|ilaka|shahar|sheher|सड़क|गली|मोहल्ला|इलाका|कॉलोनी|बिल्डिंग|शहर|राज्य|தெரு|சாலை|பகுதி|கட்டிடம்|ஊர்|நகரம்|மாநிலம்)" +
+  "(?:\\s+(?:name|ka\\s+naam|का\\s+नाम|பெயர்)(?=[\\s:=–-]))?";
+const LABEL_IN_FRONT = new RegExp(
+  `^(?:(?:and|aur|और)\\s+)?(?:(?:the|my)\\s+)?${LABEL}(?:\\s*[:=]|\\s+(?:is(?:\\s+called)?|hai|है)\\s|(?<=(?:name|naam|नाम|பெயர்)\\s*)\\s)(?!\\s*\\d+\\w?$)\\s*`,
+  "iu",
+);
+const LABEL_WITH_A_DASH = new RegExp(
+  `(?<![\\p{L}\\p{M}])(${LABEL}|land\\s?mark|name|(?:house|flat|door|plot)(?:\\s+(?:no|number))?\\.?)\\s*[–-]\\s+`,
+  "giu",
+);
+const THEIR_NAME = /^(?:(?:my|customer|full|mera)\s+)?(?:name|naam|नाम|பெயர்)\s*(?:[:=]|\s(?:is|hai|है)\s)/iu;
+export const withoutLabel = (piece: string) => piece.replace(LABEL_IN_FRONT, "").trim();
+
 const MY_HOME = /^(?:my|our|the|mere|hamare|humare|मेरे|हमारे|என்|எங்கள்)?\s*(?:house|home|ghar|building|घर|வீட்டு|வீட்டுக்கு|வீடு)$/iu;
 
 function takeLandmark(piece: string): { landmark: string; before: string } | null {
@@ -157,7 +174,9 @@ function takeLandmark(piece: string): { landmark: string; before: string } | nul
     const [, place = ""] = piece.match(words) ?? [];
     if (place) return NOTHING.test(place) || ABOUT_PEOPLE.test(place) ? null : named(place);
   }
-  const [, before = "", after = ""] = piece.match(BEFORE_IT) ?? [];
+  const [, street = "", itself = ""] = piece.match(BEFORE_IT) ?? [];
+  const before = street.replace(/\s+(?:and|aur|और)(?:\s+(?:the|my))?$/iu, "");
+  const after = itself.match(BEFORE_IT)?.[2] ?? itself; // "Landmark: opposite DAV School"
   if (after) {
     // "There is an SBI ATM near my house": the landmark comes first.
     return MY_HOME.test(clean(after)) ? named(before.replace(/^there\s+is\s+(?:an?\s+)?/i, "")) : named(after, before);

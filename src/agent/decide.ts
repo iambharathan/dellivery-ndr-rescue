@@ -1,5 +1,5 @@
 import type { WriteIntent } from "@/tms/types";
-import { cityOfPincode } from "./cities";
+import { cityOfPincode, withoutCity } from "./cities";
 import { isOtherScript } from "./language";
 import type { Part, TextKey } from "./messages";
 import { hasHouseNumber, isOnlyADoor } from "./read-address";
@@ -796,12 +796,14 @@ function missingPart({ draft, addressIssue: issue }: AgentState, { address: onFi
 function completeAddress(given: NonNullable<AgentState["draft"]["address"]>, { address: onFile }: Facts): WriteIntent {
   const isNewStreet = given.line1 !== undefined && !isOnlyADoor(given.line1);
   const isKnownDoor = given.line1 !== undefined && hasTheSameNumber(given.line1, onFile.line1);
+  const city = (given.pincode && cityOfPincode(given.pincode)) || given.city || onFile.city;
+  // "Flat 302" alone is no address: keep the street we have.
+  const line1 = isNewStreet ? given.line1! : isKnownDoor ? onFile.line1 : [given.line1, onFile.line1].filter(Boolean).join(", ");
   return {
     action: "address",
-    // "Flat 302" alone is no address: keep the street we have.
-    line1: isNewStreet ? given.line1! : isKnownDoor ? onFile.line1 : [given.line1, onFile.line1].filter(Boolean).join(", "),
+    line1: withoutCity(line1, city),
     landmark: given.landmark !== undefined ? given.landmark : isNewStreet ? null : onFile.landmark,
-    city: (given.pincode && cityOfPincode(given.pincode)) || given.city || onFile.city,
+    city,
     pincode: given.pincode ?? onFile.pincode,
   };
 }

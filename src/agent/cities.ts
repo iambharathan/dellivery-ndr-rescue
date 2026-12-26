@@ -29,11 +29,34 @@ const NAMES: Record<string, string> = {
 };
 const BY_NAME = new Map(Object.entries(NAMES).flatMap(([city, all]) => all.split(", ").map((name) => [name, city])));
 
+/** The states of these cities. The TMS has no field for them, and with a pincode nobody needs them. */
+const STATES = [
+  "karnataka|ka|tamil\\s?nadu|tn|maharashtra|mh|telangana|andhra pradesh|ap|rajasthan|uttar pradesh|up|u\\.p\\.?|bihar|india",
+  "कर्नाटक|तमिल\\s?नाडु|महाराष्ट्र|तेलंगाना|राजस्थान|उत्तर प्रदेश|यूपी|बिहार|भारत",
+  "கர்நாடகா?|தமிழ்\\s?நாடு|மகாராஷ்டிரா|மகாராஷ்ட்ரா|தெலங்கானா|ராஜஸ்தான்|உத்தர(?:ப்)? பிரதேசம்|பீகார்|இந்தியா",
+].join("|");
+const STATE_AT_THE_END = new RegExp(`(?:^|\\s+)(?:${STATES})$`, "iu");
+
+/** Any name of a city or a state, as a part of a pattern. */
+export const CITY_OR_STATE = [...BY_NAME.keys(), STATES].join("|");
+
 export function cityOfPincode(pincode: string): string | null {
   return CITY_OF[pincode.slice(0, 3)] ?? null;
 }
 
-/** The city, when the text is nothing but a city name. */
+/** The city, when the text is nothing but a city: "Lucknow", "Lucknow UP". */
 export function cityNamed(text: string): string | null {
-  return BY_NAME.get(text.trim().toLowerCase()) ?? null;
+  return BY_NAME.get(text.trim().replace(STATE_AT_THE_END, "").toLowerCase()) ?? null;
+}
+
+export function isState(text: string): boolean {
+  return text.trim().replace(STATE_AT_THE_END, "") === "";
+}
+
+/** "Baner Road Pune", in Pune: "Baner Road". But "Navi Mumbai" and "Old Delhi" are names of their own. */
+export function withoutCity(line1: string, city: string): string {
+  const names = NAMES[city]?.replaceAll(", ", "|");
+  if (!names) return line1;
+  const itsOwnName = "(?<!(?:^|[\\s,])(?:navi|old|purani|north|south|central|नवी|पुरानी|நவி|பழைய))";
+  return line1.replace(new RegExp(`(?<=[^\\s,])${itsOwnName}\\s+(?:${names})(?:\\s+(?:${STATES}))?$`, "iu"), "");
 }

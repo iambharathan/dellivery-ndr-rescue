@@ -26,6 +26,7 @@ const LIST = `
   wasnt werent havent hasnt hadnt wouldnt couldnt shouldnt lemme gonna wanna gotta boy guy guys customer problem issue
   mistakenly reason info details detail thing things question label sticker invoice app gps wife husband daughter
   neighbour neighbours neighbor neighbors watchman write writes writing written wrote
+  locked blocked flooded narrow missing allowed allowing far same
   msg msgs mssg messages sms texts notification notifications reminder nope nah dnt dont didnt cancelled
 
   batao batata batati bataya bataye bataunga batana bataiye bol bolo bole bolta bolna boliye dekh dekho dekhta dekhiye
@@ -36,6 +37,7 @@ const LIST = `
   karke rakho rakha rakhna thoda thodi likha likhi likhe zyada jyada kam bahut bohot hamesha kabhi aksar kisi kisko kisne usko usse unko
   unhe unse isko isse khud dono log logon ladka ladke bachche shayad zaroor jarur zarur bilkul problem dikkat aisa aise
   waisa jaisa kaise kaisa kyunki kyonki isliye warna matlab baaki poora dhoondh dhundh padosi biwi pati beti mummy
+  band khula khuli kharab galat wahi
   mt ni nhi nahin naa zarurat jarurat zaroorat jaroorat jarurt zarurt bta btao btana btata btati btaya btaunga btaungi
   bataungi bataoonga puchke puchkar poochke poochkar puchke pucch poochna puchna puchh sochke sochkar sochna krna krdo kro krke krdena skta skti
   skte rha rhi rhe rhunga rhungi
@@ -47,6 +49,7 @@ const LIST = `
   थोडा थोडी ज्यादा कम बहुत हमेशा कभी किसी किसको किसने उसको उसे उससे उनको उन्हें उनसे इसको इससे अपना अपने अपनी खुद दोनों
   लोग लोगों लडका लडके बच्चे शायद जरूर बिल्कुल बिलकुल समस्या दिक्कत ऐसा ऐसे वैसा जैसा कैसे कैसा क्योंकि इसलिए ताकि वरना
   मतलब बाकी पूरा पडोसी पत्नी पति बेटा बेटी मम्मी बॉय लिखा
+  बंद खुला खुली खराब गलत वही
   नी नहि मना जरुरत बताऊंगी बताउंगा बताउंगी बताती पूछ पूछके पूछकर पूछना पूछूंगा पूछूंगी सोचकर सोचके सोचना हु हुं मैसेज मेसेज मेसज संदेश
 
   சொல் சொல்லு சொல்லுங்க சொல்லுங்கள் சொல்றேன் சொன்னேன் சொன்ன சொன்னாங்க சொல்ல தெரியும் தெரியாது தெரியல தெரியுமா தெரிஞ்ச
@@ -58,6 +61,7 @@ const LIST = `
   எதுவும் எதுக்கு எப்பவும் அடிக்கடி ரொம்ப கொஞ்சம் அதிகம் சீக்கிரம் அப்புறம் பிறகு ஏற்கனவே ஆனா ஆனால் அதனால ஏன்னா பிரச்சனை
   பிரச்சினை பையன் ஆள் மனைவி கணவர் எழுதி எழுதியிருக்கு லொகேஷன் சரி சரியா சரியான சரிதான் தப்பு தப்பா தவறு தவறான இருக்கு
   இருக்கும் இருக்கற இருக்கிற மாத்த மாத்தி மாத்துங்க மாத்தணும் கேட்டு கேட்டுட்டு முழு முழுசா
+  மூடி மூடியிருக்கு பூட்டி பூட்டியிருக்கு
   வேண்டா வேணா வேண்டாங்க வேணாங்க வேண்டாமே வேணாமே இல்லங்க இல்லைங்க இல்லீங்க கூடாது தேவை தேவையில்ல தேவையில்லை தேவயில்ல தேவல்ல அப்பறம் யோசிச்சு
   மெசேஜ் மெசெஜ் மெசஜ் மேசேஜ் மெஸேஜ் மெசேஜு செய்தி சொல்லுறேன் சொல்லறேன் சொல்றோம் வர்றேன் வராது வராதீங்க வேணுமா
   venda vena venaam vendaam venanga vendamnga ila illanga illainga illama koodathu koodadhu kudathu theva thevai thevaiyilla thevailla

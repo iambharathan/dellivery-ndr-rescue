@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { cityNamed, isState } from "@/agent/cities";
 import type { SecondReading } from "@/agent/combine";
 import type { Language } from "@/agent/language";
-import { STREET, withoutLeadIn } from "@/agent/read-address";
+import { STREET, withoutLabel, withoutLeadIn } from "@/agent/read-address";
 import { SAYS, type DayRef } from "@/agent/reading";
 import type { Question } from "@/agent/state";
 import { pattern, plain } from "@/agent/words";
@@ -189,10 +190,12 @@ export function toReading(answer: Answer, masked: Masked, message: string): Seco
   const line1 = more.reduce<string>((line, part) => (part && !line.includes(part) ? [line, part].filter(Boolean).join(", ") : line), street);
   // Six digits in a row are a pincode, wherever the model has put them.
   const pincode = own(given.pincode)?.replace(/\D/g, "") || line1.match(SIX_DIGITS)?.[0] || null;
+  // The model sees "[W3] Road, [W4]", and cannot know that the last word is "Bengaluru".
+  const places = line1.replace(SIX_DIGITS, "").split(/[\s–-]*(?:,\s*|$)/).map(withoutLabel).filter(Boolean);
   const address = {
-    line1: line1.replace(SIX_DIGITS, "").replace(/[\s,]+$/, "") || null,
+    line1: places.filter((place) => !cityNamed(place) && !isState(place)).join(", ") || null,
     landmark: own(given.landmark)?.replace(/^(?:jo|जो)\s+/iu, "") ?? null, // "... jo City Mall ke paas hai"
-    city: own(given.city),
+    city: own(given.city) ?? places.map(cityNamed).find(Boolean) ?? null,
     pincode,
   };
   return {
@@ -227,7 +230,7 @@ const NAMED_STREET = new RegExp(
 const RULED_OUT = pattern(`not, no more, wrong, old, earlier, previous, instead, from, nahi, nahin, nhi, galat, purana, purani, pehle, नहीं, नही, गलत, पुराना, पुरानी, पहले,
   இல்ல*, தப்பு*, தவறு*, பழைய, முன்னாடி, illa*, thappu*, pazhaya`);
 
-const SIX_DIGITS = /(?<![\d/-])[1-9]\d{5}(?![\d/-])/;
+const SIX_DIGITS = /(?<!\d[/–-]?)[1-9]\d{5}(?!\d|[/-]\d)/;
 
 const LANGUAGE_OF: Record<Answer["language"], Language | null> = {
   english: "en",

@@ -30,6 +30,25 @@ describe("from the model's form to a reading", () => {
     });
   });
 
+  it.each([
+    ["Flat 302, MG Road, Bengaluru 560034", { line1: "Flat [N1], [W1] Road", area: "[W2]", pincode: "[N2]" }],
+    ["Flat 302, MG Road, Bengaluru, Karnataka - 560034", { line1: "Flat [N1], [W1] Road", area: "[W2], [W3]", pincode: "[N2]" }],
+    ["Flat 302, MG Road, Bengaluru-560034", { line1: "Flat [N1], [W1] Road", area: "[W2]-[N2]" }],
+    ["Flat 302, Street: MG Road, City: Bengaluru, Pin: 560034", { line1: "Flat [N1], Street: [W1] Road", area: "[W2]: [W3]", pincode: "[N2]" }],
+  ])("takes the city out of the street, because the model cannot see that [W2] is one: %s", (message, address) => {
+    expect(reading(message, { address: { ...NO_ADDRESS, ...address } }).address).toEqual({
+      line1: "Flat 302, MG Road",
+      landmark: null,
+      city: "Bengaluru",
+      pincode: "560034",
+    });
+  });
+
+  it("keeps the street that we know when the answer is only a city and a pincode", () => {
+    const { address } = reading("Bengaluru-560034", { address: { ...NO_ADDRESS, area: "[W1]", pincode: "[N1]" } });
+    expect(address).toEqual({ line1: null, landmark: null, city: "Bengaluru", pincode: "560034" });
+  });
+
   it("joins a landmark that the model has cut in two", () => {
     const message = "House 9, near City Hospital 110034";
     const { address } = reading(message, { address: { ...NO_ADDRESS, line1: "House [N1]", area: "[W1]", landmark: "[W2]", pincode: "[N2]" } });
