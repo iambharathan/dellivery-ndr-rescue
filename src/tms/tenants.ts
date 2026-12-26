@@ -9,10 +9,9 @@ import { TmsNoAnswer, TmsRejected } from "./errors";
 import { PgRateLimiter, TMS_LIMIT, type Lane } from "./rate-limiter";
 
 /**
- * The assignment has named two sandboxes: the first of these since 26 December 2026, and the second one before.
- * Both are running, and each knows only its own keys.
+ * The assignment has named two sandboxes. Both are running, and each knows only its own keys.
  */
-const SANDBOXES = ["https://em6eedf3kv.ap-south-1.awsapprunner.com", "https://d2fx6o52qv8n2b.cloudfront.net"];
+const SANDBOXES = ["https://d2fx6o52qv8n2b.cloudfront.net", "https://em6eedf3kv.ap-south-1.awsapprunner.com"];
 
 /** Where an account may live: in one of the two sandboxes, or at the one address in the settings. */
 export function tmsAddresses(baseUrl = env().TMS_BASE_URL): string[] {

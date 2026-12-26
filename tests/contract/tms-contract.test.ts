@@ -18,7 +18,7 @@ let apiKey: string;
 
 beforeAll(async () => {
   if (live) {
-    baseUrl = process.env.TMS_BASE_URL ?? "https://em6eedf3kv.ap-south-1.awsapprunner.com";
+    baseUrl = process.env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net";
     apiKey = process.env.TMS_API_KEY ?? "";
     if (!apiKey) throw new Error("Set TMS_API_KEY in .env.local to test the live sandbox");
   } else {

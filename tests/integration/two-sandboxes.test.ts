@@ -39,9 +39,9 @@ async function createTwoSandboxes() {
 
 describe("a TMS with two sandboxes", () => {
   it("knows both of them, whichever is in the settings, and leaves every other TMS alone", () => {
-    const [now, before] = ["https://em6eedf3kv.ap-south-1.awsapprunner.com", "https://d2fx6o52qv8n2b.cloudfront.net"];
-    expect(tmsAddresses(now)).toEqual([now, before]);
-    expect(tmsAddresses(`${before}/`)).toEqual([now, before]);
+    const both = ["https://d2fx6o52qv8n2b.cloudfront.net", "https://em6eedf3kv.ap-south-1.awsapprunner.com"];
+    expect(tmsAddresses(both[0])).toEqual(both);
+    expect(tmsAddresses(`${both[1]}/`)).toEqual(both);
     expect(tmsAddresses("https://tms.dellivery.example")).toEqual(["https://tms.dellivery.example"]);
   });
 

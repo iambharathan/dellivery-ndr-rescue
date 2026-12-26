@@ -9,7 +9,7 @@ const schema = z.object({
   DATABASE_URL: z
     .url({ protocol: /^postgres(ql)?$/ })
     .refine((url) => !decodeURI(url).includes("[YOUR-"), "still has the placeholder instead of the password"),
-  TMS_BASE_URL: z.url().default("https://em6eedf3kv.ap-south-1.awsapprunner.com"),
+  TMS_BASE_URL: z.url().default("https://d2fx6o52qv8n2b.cloudfront.net"),
   TMS_API_KEY: z.string().min(1).optional(),
   APP_ENCRYPTION_KEY: encryptionKey,
   /** Where customers can reach a person. The agent gives it when it ends a chat. */
