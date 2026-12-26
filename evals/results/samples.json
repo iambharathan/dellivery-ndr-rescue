@@ -1,6 +1,6 @@
 {
   "madeOn": "2026-12-26",
-  "ai": {"calls":0,"answered":0,"costUsd":0},
+  "ai": {"calls":71,"answered":71,"costUsd":0.004554589999999999},
   "chats": [
     {"sample":"CONV001","action":"address_update","language":"en","sent":3,"rescued":false,"problems":[],"chat":[]},
     {"sample":"CONV002","action":"reattempt","language":"hinglish","sent":3,"rescued":true,"problems":[],"chat":[]},
