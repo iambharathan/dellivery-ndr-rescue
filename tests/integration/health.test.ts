@@ -9,7 +9,7 @@ import { checkHealth, countLastDay, healthHook } from "@/ops/health";
 import { createChatWorld, type TestChat } from "../support/chat";
 
 const ALL = { hasScheduler: true, hasTmsKey: true, hasAiKey: true };
-const NOTHING = { settled: 0, reported: 0, silenced: 0, released: 0, started: 0, reminded: 0, handed_over: 0 };
+const NOTHING = { settled: 0, reported: 0, silenced: 0, released: 0, hung_up: 0, started: 0, reminded: 0, handed_over: 0 };
 
 async function createHealth() {
   const world = await createChatWorld();
@@ -118,13 +118,13 @@ describe("the health of the parts", () => {
     const { db, jobRan, start, tms, aiSaid } = await createHealth();
     await jobRan(25 * 60, { started: 100 });
     await jobRan(2, { started: 3, reminded: 1 });
-    await jobRan(1, { started: 2, settled: 1 });
+    await jobRan(1, { started: 2, settled: 1, hung_up: 1 });
     tms.faults.next("POST", /reattempt/, "drop_after");
     const chat = await start();
     await chat.say("yes");
     await aiSaid(chat, "answered", PAUSED, "429 credit_balance_exhausted");
     const day = await countLastDay(db);
-    expect(day).toMatchObject({ runs: 2, run_ms: 1200, started: 5, reminded: 1, settled: 1, handed_over: 0 });
+    expect(day).toMatchObject({ runs: 2, run_ms: 1200, started: 5, reminded: 1, settled: 1, hung_up: 1, handed_over: 0 });
     expect(day).toMatchObject({ changes: 1, found: 1, waiting: 0, unanswered: 1, asked: 2, read: 1, read_ms: 1500 });
     expect(day.last_run_ms_ago).toBeGreaterThan(59_000);
     expect(day.last_run_ms_ago).toBeLessThan(120_000);

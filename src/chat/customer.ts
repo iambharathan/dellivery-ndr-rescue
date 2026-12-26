@@ -4,7 +4,9 @@ import type { Language } from "@/agent/language";
 import type { Db } from "@/db/client";
 import { conversations, messages, type Conversation } from "@/db/schema";
 import { sameSecret, sign } from "@/lib/crypto";
+import { answerCall, hangUp, phoneCall, startCall, type PhoneCall } from "./call";
 import { receiveMessage } from "./converse";
+import { no, type DeskResult } from "./desk";
 import { pulse } from "./pulse";
 import type { ChatDeps } from "./store";
 
@@ -43,6 +45,8 @@ export interface CustomerChat {
   lines: ChatLine[];
   /** Answers to tap, when the agent has just asked something. */
   answers: AnswerRow[];
+  /** The agent is calling, or on the phone with them. */
+  call: PhoneCall | null;
   /** The agent is working on its answer. */
   isTyping: boolean;
   /** They said STOP. We never write again. */
@@ -58,13 +62,15 @@ export async function loadCustomerChat(db: Db, shipmentId: string, now = new Dat
   const chat = await liveChatOf(db, shipmentId);
   if (!chat) return null;
   const rows = await db
-    .select({ id: messages.id, sender: messages.sender, text: messages.text, at: messages.at, clientId: messages.clientId })
+    .select({ id: messages.id, sender: messages.sender, text: messages.text, at: messages.at, clientId: messages.clientId, trace: messages.trace })
     .from(messages)
     .innerJoin(conversations, eq(messages.conversationId, conversations.id))
     .where(eq(conversations.shipmentId, shipmentId))
     .orderBy(desc(messages.id))
     .limit(200);
-  const lines = rows.reverse().map(({ sender, at, ...line }): ChatLine => ({ ...line, from: WRITERS[sender], at: at.toISOString() }));
+  rows.reverse();
+  // Without the trace: what we think about a message is not for the customer.
+  const lines = rows.map(({ id, sender, text, at, clientId }): ChatLine => ({ id, from: WRITERS[sender], text, at: at.toISOString(), clientId }));
 
   const hasStopped = chat.status === "opted_out";
   const isTheirTurn = lines.at(-1)?.from !== "customer";
@@ -74,6 +80,7 @@ export async function loadCustomerChat(db: Db, shipmentId: string, now = new Dat
     language: chat.language,
     lines,
     answers: isAgent && isTheirTurn ? answersFor(chat.state.question, chat.language, now) : [],
+    call: chat.handledBy ? null : phoneCall(chat, rows, now),
     isTyping: isAgent && !isTheirTurn && chat.leaseUntil !== null && chat.leaseUntil > now,
     hasStopped,
   };
@@ -113,4 +120,28 @@ export async function sayAsCustomer(
   if (recent && recent.count >= MAX_MESSAGES) return "too_many";
   const received = await receiveMessage(deps, { conversationId: chat.id, ...message }, { deadline });
   return received ? "received" : "no_chat";
+}
+
+// --- On the phone -----------------------------------------------------------------------------------
+
+/** What the customer's page tells us about a call. The answers in a call are ordinary messages, see `sayAsCustomer`. */
+export const CALL_NEWS = ["answered", "declined", "missed", "ended"] as const;
+
+export async function onThePhone(
+  deps: ChatDeps,
+  shipmentId: string,
+  news: (typeof CALL_NEWS)[number],
+  { deadline }: { deadline: number },
+): Promise<void> {
+  const chat = await liveChatOf(deps.db, shipmentId);
+  if (!chat) return;
+  if (news === "answered") await answerCall(deps, chat.id, { deadline });
+  else await hangUp(deps, chat, news);
+}
+
+/** For test deliveries: nobody wants to be silent for four hours to get a call. */
+export async function callMe(deps: ChatDeps, shipmentId: string): Promise<DeskResult> {
+  const chat = await liveChatOf(deps.db, shipmentId);
+  if (chat?.channel !== "demo") return no("This is not a test delivery.");
+  return startCall(deps, "agent", chat.id);
 }

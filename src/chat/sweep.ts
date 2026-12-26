@@ -2,6 +2,7 @@ import { sameSecret } from "@/lib/crypto";
 import { log } from "@/lib/log";
 import { ownTenant } from "@/tms/tenants";
 import { settleDue } from "@/writes/settle";
+import { endOldCalls } from "./call";
 import { reportSettled } from "./changes";
 import { releaseLeftChats } from "./desk";
 import { followUp } from "./follow-up";
@@ -32,11 +33,12 @@ export async function sweepHook(
   const reported = await reportSettled(deps, withinSeconds(30));
   const silenced = await endOptedOutChats(deps.db);
   const released = await releaseLeftChats(deps);
+  const hungUp = await endOldCalls(deps);
   // Without a key of our own there is no feed to read, and only the test hooks bring parcels.
   const started = deps.tmsApiKey ? await startNewChats(deps, await ownTenant(deps.db, deps.tmsApiKey), withinSeconds(42)) : 0;
   const { reminded, handedOver } = await followUp(deps, { waitMinutes: deps.waitMinutes, ...withinSeconds(52) });
 
-  const done = { settled, reported, silenced, released, started, reminded, handed_over: handedOver };
+  const done = { settled, reported, silenced, released, hung_up: hungUp, started, reminded, handed_over: handedOver };
   if (Object.values(done).some((count) => count > 0)) log.info("sweep.done", done);
   await saveRun(deps.db, { tookMs: Date.now() - startedAt, done });
   return Response.json(done);

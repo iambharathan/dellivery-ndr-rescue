@@ -17,7 +17,7 @@ import { ChatBusy, ChatLost, updateChat, withChat } from "./lease";
 import { endOptedOutChats } from "./opt-out";
 import { checkPincode } from "./pincodes";
 import { QUICK_REPLIES } from "./quick-replies";
-import { addMessage, addToTimeline, loadParcel, lockParcel, reload, saveReply, type ChatDeps } from "./store";
+import { addMessage, addToTimeline, isOnThePhone, loadParcel, lockParcel, reload, saveReply, type ChatDeps } from "./store";
 import { testRunSecondsLeft } from "./test-runs";
 
 /**
@@ -40,7 +40,7 @@ export type DeskResult = { ok: true; note?: string } | { ok: false; problem: str
 /** Nobody looks at a spinning button for longer. What the TMS has not confirmed by then, the background job finishes. */
 const PATIENCE_MS = 30_000;
 
-const no = (problem: string): DeskResult => ({ ok: false, problem });
+export const no = (problem: string): DeskResult => ({ ok: false, problem });
 
 export function takeOver(deps: ChatDeps, user: DeskUser, chatId: string): Promise<DeskResult> {
   return atDesk(deps, chatId, async ({ chat, token }) => {
@@ -53,6 +53,8 @@ export function takeOver(deps: ChatDeps, user: DeskUser, chatId: string): Promis
         handledAt: new Date(),
         // The agent's last question is off the table. A "yes" now answers the person, not the agent.
         state: { ...chat.state, question: null },
+        // If the agent is just calling the customer, it hangs up.
+        ...(isOnThePhone(chat) ? { callState: "ended", callAt: new Date() } : {}),
       });
       const from = before ? `from ${before}` : "from the agent";
       await addToTimeline(tx, chat, "desk.taken_over", user.username, `Took over the chat ${from}`);
@@ -309,7 +311,7 @@ function withMyChat(deps: ChatDeps, user: DeskUser, chatId: string, work: (mine:
   });
 }
 
-async function atDesk(
+export async function atDesk(
   deps: ChatDeps,
   chatId: string,
   work: (mine: MyChat) => Promise<DeskResult>,

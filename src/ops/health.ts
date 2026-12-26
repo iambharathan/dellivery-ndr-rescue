@@ -103,6 +103,7 @@ const day = z.object({
   reported: n,
   silenced: n,
   released: n,
+  hung_up: n,
   /** Calls to the TMS. */
   calls: n,
   unanswered: n,
@@ -126,7 +127,8 @@ export async function countLastDay(db: Db): Promise<LastDay> {
       (
         select extract(epoch from now() - max(at)) * 1000 as last_run_ms_ago, count(*) as runs, percentile_cont(0.5) within group (order by took_ms) as run_ms,
           ${did("started")} as started, ${did("reminded")} as reminded, ${did("handed_over")} as handed_over,
-          ${did("settled")} as settled, ${did("reported")} as reported, ${did("silenced")} as silenced, ${did("released")} as released
+          ${did("settled")} as settled, ${did("reported")} as reported, ${did("silenced")} as silenced, ${did("released")} as released,
+          ${did("hung_up")} as hung_up
         from job_runs where at > now() - interval '24 hours'
       ) job,
       (

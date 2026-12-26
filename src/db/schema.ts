@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Speech } from "@/agent/aloud";
 import type { Language } from "@/agent/language";
 import type { BrandPolicy } from "@/agent/policy";
 import type { Reading } from "@/agent/reading";
@@ -264,6 +265,9 @@ export const conversations = pgTable(
     accepted: jsonb("accepted").$type<Accepted>(),
     /** One reminder, and only one: when we sent it. */
     remindedAt: at("reminded_at"),
+    /** The agent's phone call to this customer: how it stands, and since when. See src/chat/call.ts. */
+    callState: text("call_state", { enum: ["ringing", "answered", "declined", "missed", "ended"] }),
+    callAt: at("call_at"),
     /** The person who has taken over this chat. As long as somebody has it, the agent says nothing. */
     handledBy: uuid("handled_by").references(() => opsUsers.id, { onDelete: "set null" }),
     /** When that person last did something here. A chat that was left alone goes back to the agent. */
@@ -281,6 +285,8 @@ export const conversations = pgTable(
     index("conversations_tenant_updated").on(t.tenantId, t.updatedAt),
     // The background job looks for silent customers every minute.
     index("conversations_open").on(t.updatedAt).where(sql`status = 'open'`),
+    // And for calls that nobody has ended.
+    index("conversations_on_the_phone").on(t.callAt).where(sql`call_state in ('ringing', 'answered')`),
   ],
 ).enableRLS();
 
@@ -296,6 +302,8 @@ export interface Trace {
   /** The building blocks of an agent's message, and the same message in English. */
   says?: string[];
   english?: string;
+  /** What the agent said when this message was part of a phone call. */
+  spoken?: Speech;
   /** Who of the ops team wrote it. */
   by?: string;
 }

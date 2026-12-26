@@ -4,7 +4,7 @@ import { optOuts } from "@/db/schema";
 import { createChatWorld } from "../support/chat";
 
 const secret = "a-long-secret-only-for-tests";
-const NOTHING = { settled: 0, reported: 0, silenced: 0, released: 0, started: 0, reminded: 0, handed_over: 0 };
+const NOTHING = { settled: 0, reported: 0, silenced: 0, released: 0, hung_up: 0, started: 0, reminded: 0, handed_over: 0 };
 
 async function createScheduler() {
   const world = await createChatWorld();

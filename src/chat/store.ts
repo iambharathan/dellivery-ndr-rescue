@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { aloud } from "@/agent/aloud";
 import type { Decision } from "@/agent/decide";
 import type { Language } from "@/agent/language";
 import { write, type Part, type Voice } from "@/agent/messages";
@@ -24,6 +25,8 @@ import { ChatLost, updateChat } from "./lease";
 
 /** How a chat is stored. Everything that writes to a chat goes through the functions in this file. */
 
+export const isOnThePhone = ({ callState }: Conversation): boolean => callState === "ringing" || callState === "answered";
+
 export interface ChatDeps {
   db: Db;
   tmsFor: (tenantId: string) => Promise<TmsClient>;
@@ -48,14 +51,14 @@ export async function saveReply(
     /** Why this happens, when it is not the answer to a message. For the timeline. */
     event?: { kind: string; summary: string; actor?: string };
     /** What else has changed about the chat. */
-    also?: Partial<Pick<Conversation, "accepted" | "remindedAt" | "handledBy" | "handledAt">>;
+    also?: Partial<Pick<Conversation, "accepted" | "remindedAt" | "handledBy" | "handledAt" | "callState" | "callAt">>;
   },
 ): Promise<string[]> {
   const { chat, token, decision, language, understood } = input;
   return db.transaction(async (tx) => {
     const { shipment, event } = await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
     const isNewStatus = decision.status !== chat.status;
-    await updateChat(tx, chat.id, token, {
+    const current = await updateChat(tx, chat.id, token, {
       state: decision.state,
       status: decision.status,
       language,
@@ -65,7 +68,7 @@ export async function saveReply(
     if (understood) await explain(tx, understood, decision.rule);
     if (input.event) await addToTimeline(tx, chat, input.event.kind, input.event.actor ?? "agent", input.event.summary);
     const facts = await factsOf(tx, chat, shipment, event);
-    const said = await addReply(tx, chat, decision, { language, facts, now: now() });
+    const said = await addReply(tx, current, decision, { language, facts, now: now() });
     const summary = isNewStatus && STATUS_ON_TIMELINE[decision.status];
     if (summary) await addToTimeline(tx, chat, `chat.${decision.status}`, "agent", summary);
     return said;
@@ -80,10 +83,13 @@ const STATUS_ON_TIMELINE: Partial<Record<ChatStatus, string>> = {
 };
 
 /** What the agent says to the customer. Returns the messages: one, or none when there is nothing to say. */
-export async function addReply(tx: Tx, chat: Conversation, { rule, reply }: Decision, voice: Voice): Promise<string[]> {
+export async function addReply(tx: Tx, chat: Conversation, decision: Decision, voice: Voice): Promise<string[]> {
+  const { rule, reply } = decision;
   const { text, english } = translated(reply, voice);
   if (!text) return [];
-  await addMessage(tx, chat, { sender: "agent", text, trace: { rule, says: says(reply), english } });
+  // On the phone they hear it, and find it in the chat afterwards.
+  const spoken = chat.callState === "answered" ? aloud(decision, voice) : undefined;
+  await addMessage(tx, chat, { sender: "agent", text, trace: { rule, says: says(reply), english, spoken } });
   return [text];
 }
 
