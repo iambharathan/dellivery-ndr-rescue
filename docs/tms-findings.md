@@ -1,6 +1,6 @@
 # What the TMS sandbox really does
 
-The docs page of the TMS is short, so we tested it. This is what we measured on 24 December 2026, and what the code does about each point.
+The docs page of the TMS is short, so we tested it. This is what we measured on 24 December 2026, and what the code does about each point. On 26 December the assignment named a second sandbox, and the tests with ✔ passed there as well.
 
 The findings marked ✔ are also written as tests in [`tests/contract`](../tests/contract/tms-contract.test.ts). `pnpm test` runs them against our fake TMS and `pnpm test:live` runs the same ones against the real sandbox. If the sandbox changes, `pnpm test:live` fails and tells us where.
 
@@ -22,9 +22,14 @@ The findings marked ✔ are also written as tests in [`tests/contract`](../tests
 | One write got no reply at all: a repeat of a booking that was already made. We gave up after 30 seconds | We wait 5 seconds. Then we look at the parcel, and only send again if the change is not there |
 | Normal replies take 0.1 to 0.2 seconds. The slowest took 3.1 | 5 seconds is enough for every reply that is still coming |
 | All 96 new bookings got their reply. The assignment says that the TMS in its tests sometimes loses one | Our fake TMS fails on purpose in seven ways. In four of them it does the work and we do not hear about it |
-| On 26 December, from 3 PM on, every change got a 500, for more than an hour. Reading still worked | After ten tries we stop, about 40 seconds. The customer reads "not confirmed yet", the background job goes on, and every page of the console has a red line |
+| On 26 December, from 3 PM on, every change got a 500, for two hours. Reading still worked | After ten tries we stop, about 40 seconds. The customer reads "not confirmed yet", the background job goes on, and every page of the console has a red line |
 
-The last one taught us something. When we saw it on the live site, our test hook kept trying for four minutes, and five open changes used up all 30 calls of every minute, so everybody else had to wait too. The rule with the ten tries is from that afternoon.
+**What these two hours did to the live site.** In our own test chats, customers had agreed to eight changes that the TMS could not save. The live site sent them 145 times. At 5:02 PM the sandbox could save again, and at 5:05 PM all eight were confirmed, without any help from us. Then we asked the TMS: it has done each of them exactly once.
+
+The two hours also showed us two weak points, both repaired that afternoon:
+
+- Our test hook kept trying for four minutes, and five open changes used up all 30 calls of every minute, so everybody else had to wait too. Now we stop after ten tries.
+- In the background, the first change in the line used up all calls of a round. One parcel that always fails would have held up all the others. Now a change gets one try in a round, and one that got no turn keeps its place in the line.
 
 ## The rate limit
 
@@ -60,6 +65,8 @@ Loading all 1,970 open parcels took 110 seconds and stored each one once. A seco
 ## Only in the sandbox
 
 **When it cannot save.** On 26 December 2026, around 3 PM, the sandbox answered every new change with 500, however often we tried: bookings, and new test parcels too. Reading still worked, and so did its checks (a Sunday was refused as always), and an old booking sent again with its old key got its old answer. So it could no longer save. Our agent promises nothing in such an hour, and finishes the job later. But the console said nothing about it, because half of our calls were answered. Now it raises an alarm for changes alone.
+
+**There are two of them.** At the end of those two hours the sandbox did not answer at all, and the assignment named a new address. Then the first sandbox came back, with all its data. So now there are two, and each knows only its own keys: to a key from the other one it says 401. A test run brings a key, but no address. So the first time we see a key we ask both sandboxes, and save which one knows it.
 
 New test parcels (`POST /v1/sandbox/ndr`) all get the same phone number, address and courier remark, whatever the reason. If STOP blocked the phone number in test runs, one customer saying STOP would silence every other test. So in a test run STOP covers that parcel only. For our own customers it covers the phone number.
 

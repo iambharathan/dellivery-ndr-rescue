@@ -97,6 +97,8 @@ The code is in [`src/writes`](src/writes), and [`tests/integration/chaos.test.ts
 | Real sandbox, 30 of its replies thrown away | 50 | 50 |
 | For comparison: the same kinds of failure, but a client that simply tries again | 40 | 23 |
 
+On 26 December the real sandbox could save nothing for two hours. The live site had eight changes open and sent them 145 times. When the sandbox was back, it had done [each of them exactly once](docs/tms-findings.md#when-it-fails).
+
 ## Put it online
 
 It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Vercel](https://vercel.com).
@@ -137,6 +139,7 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 5 code, tests and documents: accuracy report, cost per rescue, settings per brand. Fixed the mistakes that the played customers had shown. Wrote ARCHITECTURE.md (phase 6) | To carry out the rest of the plan overnight, without me |
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote 289 chats and 790 short sentences of our own to test the agent without the AI, repaired what went wrong, and added the health page | OpenAI credit is only for the product and for tests that need it, and not for writing test data |
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the voice call: what the agent says, the phone page, the button in the console, tests and documents. Tried it in the browser | The plan with this bonus at the end, after everything that is mandatory |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Measured the live site while the TMS sandbox was down, and repaired what that showed: ten tries at most, and a fair turn for every waiting change. Made the app find out which of the two sandboxes knows a key | I pushed the first repair during the outage, and found the new address on the competition page |
 | 25 and 26 Dec 2026 | OpenAI models, called by scripts of Claude Code | `gpt-6-luna` and `gpt-6.1-terra` listed everyday words, wrote made-up chats to collect more of them, and checked the list for names. It says which words may pass the masking. `gpt-6.2-sol` wrote the messages of the exams. `gpt-6.1-terra` played the customers of whole chats. No customer data was used | |
 
 **Inside the product,** OpenAI's `gpt-6-luna` reads the messages that our own rules cannot. It sees no names, phone numbers or addresses, it writes nothing to customers, and it cannot change anything in the TMS. See [the two readers](docs/agent.md#the-two-readers).

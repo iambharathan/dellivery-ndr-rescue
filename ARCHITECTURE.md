@@ -173,6 +173,7 @@ erDiagram
     text kind "own or eval"
     text tms_key_hash
     text tms_key_encrypted
+    text tms_base_url "the sandbox that knows the key"
   }
   shipments {
     text awb
@@ -216,7 +217,7 @@ erDiagram
 
 Five small tables are not in the picture: `feed_state` (how far we have read the feed), `tms_rate_windows` (calls in this minute), `pincodes` (what the TMS said, for a day), `job_runs` (when the background job ran) and `login_failures`. All tables with comments: [`src/db/schema.ts`](src/db/schema.ts).
 
-**A tenant is one TMS key.** Every row belongs to one. A tester's run can never touch another tester's data, or ours. Only our own key is read every minute. Keys that testers bring are never polled.
+**A tenant is one TMS key.** Every row belongs to one. There are [two sandboxes](docs/tms-findings.md#only-in-the-sandbox), and a key works in only one of them. The first time we see a key we ask both, and save the answer with the tenant. A tester's run can never touch another tester's data, or ours. Only our own key is read every minute. Keys that testers bring are never polled.
 
 **The database itself keeps these promises,** even if our code has a mistake:
 
@@ -235,7 +236,7 @@ Five small tables are not in the picture: `feed_state` (how far we have read the
 
 The scheduler in the database calls `POST /api/cron/sweep` with a secret. [The job](src/chat/sweep.ts) then does seven things, and each has its share of the minute:
 
-1. Finish changes that are still waiting for the TMS.
+1. Finish changes that are still waiting for the TMS. Each gets one try in a round, so one parcel that always fails cannot hold up the others.
 2. Tell those customers how it went.
 3. End the chats of phone numbers that have said STOP.
 4. Give chats back to the agent that a person has left without a word.
@@ -249,7 +250,7 @@ It may be called twice at the same time, or not at all for a while. Every chat a
 
 | What | What happens then |
 | --- | --- |
-| The TMS answers 500, or not at all | Try again with growing pauses, ten times. Then we look at the parcel once more, and the customer reads "not confirmed yet". The job goes on, and writes again when it knows. After six hours a person looks. [This has really happened](docs/tms-findings.md#when-it-fails) |
+| The TMS answers 500, or not at all | Try again with growing pauses, ten times. Then we look at the parcel once more, and the customer reads "not confirmed yet". The job goes on, and writes again when it knows. After six hours a person looks. [This has really happened](docs/tms-findings.md#when-it-fails): eight changes, sent 145 times in two hours, and each one done once |
 | The TMS did it, but the reply is lost | We find the change on the parcel and confirm it |
 | The TMS says no | Changes that were waiting behind it stop as well. After a failed address fix, a booking would send the courier to the wrong door. The customer gets a new question |
 | The 30 calls of this minute are used up | We wait for the next minute. Background work may use only 20 of them, so a customer comes first |

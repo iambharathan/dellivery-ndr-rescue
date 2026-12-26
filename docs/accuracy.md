@@ -38,7 +38,7 @@ A judge that always says yes would also give 300 of 300. So [we test the judge](
 | On a Monday, a Friday and a Saturday, because the agent must work around the Sunday. With the rules alone, and with the AI | 300 of 300 each time |
 | While our fake TMS loses 40% of its replies to writes | 300 of 300, every change made once |
 | With each of the eight remarks that couriers write in the client's data, because the remark decides what the agent asks first | 2,400 of 2,400 |
-| 36 of them against the real sandbox, through the two test hooks: nine kinds of chat in four languages | 36 of 36 |
+| 36 of them, nine kinds of chat in four languages, through the two test hooks on both real sandboxes at the same time. With the rules alone | 72 of 72 |
 
 ## Customers who are played by an AI
 
