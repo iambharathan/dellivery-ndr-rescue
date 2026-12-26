@@ -36,6 +36,20 @@
       "when": 1798222966084,
       "tag": "0004_customer_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798231950075,
+      "tag": "0005_cost_per_rescue",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798232550182,
+      "tag": "0006_brand_policies",
+      "breakpoints": true
     }
   ]
 }

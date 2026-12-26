@@ -23,6 +23,9 @@ const schema = z.object({
   AI_MODEL: z.string().min(1).default("gpt-6-luna"),
   /** Calls in 24 hours, for everybody together. One costs about 0.00005 dollars. */
   AI_DAILY_LIMIT: z.coerce.number().int().min(0).default(3_000),
+  /** For the cost of a rescue, see src/ops/cost.ts: rupees for one WhatsApp message, and for one US dollar. */
+  MESSAGE_PRICE_INR: z.coerce.number().min(0).default(0.115),
+  USD_INR: z.coerce.number().positive().default(93),
   /** How long a customer may be silent before the one reminder, and again before a person takes over. */
   REMIND_AFTER_MINUTES: z.coerce.number().int().min(1).default(120),
 });

@@ -1,0 +1,1 @@
+CREATE INDEX "ai_calls_conversation" ON "ai_calls" USING btree ("conversation_id");

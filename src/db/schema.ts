@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Language } from "@/agent/language";
+import type { BrandPolicy } from "@/agent/policy";
 import type { Reading } from "@/agent/reading";
 import type { Answer } from "@/ai/prompt";
 import type { AgentState, ChatStatus } from "@/agent/state";
@@ -112,6 +113,19 @@ export const ndrEvents = pgTable(
     uniqueIndex("ndr_events_tenant_ndr").on(t.tenantId, t.ndrId),
     index("ndr_events_shipment").on(t.shipmentId),
   ],
+).enableRLS();
+
+/** What a brand wants from the agent, see src/agent/policy.ts. Brands without a row have the standard settings. */
+export const brandPolicies = pgTable(
+  "brand_policies",
+  {
+    tenantId: tenantId(),
+    brand: text("brand").notNull(),
+    policy: jsonb("policy").$type<BrandPolicy>().notNull(),
+    changedBy: text("changed_by").notNull(),
+    changedAt: at("changed_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.brand] })],
 ).enableRLS();
 
 /** Where the feed sync got to. See src/ingest/sync-feed.ts. */
@@ -340,7 +354,11 @@ export const aiCalls = pgTable(
     latencyMs: integer("latency_ms").notNull(),
     at: at("at").notNull().defaultNow(),
   },
-  (t) => [index("ai_calls_at").on(t.at), index("ai_calls_message").on(t.messageId)],
+  (t) => [
+    index("ai_calls_at").on(t.at),
+    index("ai_calls_message").on(t.messageId),
+    index("ai_calls_conversation").on(t.conversationId),
+  ],
 ).enableRLS();
 
 /** Numbers that said STOP to us. We never write to them again, about this parcel or any other. */
