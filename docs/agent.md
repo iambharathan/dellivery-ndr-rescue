@@ -142,12 +142,14 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | "I never ordered this" | Offers the return, and books it after a yes |
 | "Don't send it back!" | Is a wish to keep the parcel, although "send it back" is in it |
 | Changes their mind after booking | Reads the new wish back. After a yes, it replaces the old slot |
-| Says the parcel has already come, complains about the courier, or asks for a person | Hands over to a person |
+| Says the parcel has already come, complains about the courier, or asks for a person | Hands over to a person, see [taking over](console.md#taking-over) |
 | A stranger has this phone number now | Says sorry and nothing more about the customer or the parcel. A person takes over |
 | Writes Telugu, Bengali or another script | Says which languages work, and hands over to a person |
 | Three messages in a row that it does not understand | Hands over to a person |
 | The TMS gives no answer in time | Says "not confirmed yet", keeps trying in the background, and writes again when it knows |
 | "Yes" twice, or a message while an earlier one is still being answered | One after the other, so nothing is booked twice |
+
+**Answers to tap.** On the customer's page there are buttons under a question, see [the customer's side](console.md#the-customers-side). They send ordinary messages, so there is only one way into the agent.
 
 **Nobody answers.** After two hours the agent asks once more, only between 9 and 21 o'clock, and only if the TMS says that the parcel is still waiting. After two more hours a person takes over. Two hours is our own choice, and a setting.
 
@@ -163,6 +165,7 @@ Numbers from 25 December 2026.
 | --- | --- |
 | The 300 sample chats, on a Monday, a Friday and a Saturday, because the agent must work around the Sunday. With the rules alone, and again with the AI | 300 of 300 each time |
 | The same, while our fake TMS loses 40% of its replies to writes | 300 of 300, and every change made once |
+| The 300 sample chats with each of the eight remarks that couriers write in the client's data, because the remark decides what the agent asks first | 2,400 of 2,400 |
 | 36 of them against the real sandbox and the real AI, through the two test hooks: nine kinds of chat in four languages | 36 of 36 |
 
 **The judge** ([`evals/play.ts`](../evals/play.ts)) trusts nothing that our own system says. It looks at the parcel's history in the TMS and at what the customer got to read: exactly one change, the right one, nothing before the customer confirmed, in the customer's language, and silence after STOP.

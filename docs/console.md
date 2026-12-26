@@ -1,0 +1,77 @@
+# The console and the customer's chat
+
+The desk works together with the agent. People see every conversation while it happens, step in where a person helps, and give the chat back.
+
+## What the team sees
+
+**The list** has every conversation in one of five tabs: needs a person, with a person, with the agent, solved, ended. Under "Needs a person", whoever has waited longest comes first, and a red number in the menu counts them from every page. There are filters for reason, language, brand and source, and a search for the AWB, the name or the last digits of the phone number.
+
+**A conversation** shows the chat on the left and what a person can do on the right. Under each message of the customer stands what the agent understood, and which rule decided. The agent's Hindi and Tamil messages can be shown with their English version. That is no translation: every text of the agent exists in all four languages, filled in with the same data.
+
+**The full timeline** of a parcel has everything: the failed attempt, each message, each call to the TMS with its reply or its silence, and every click of the team.
+
+**The numbers** are explained [below](#how-we-count).
+
+## Taking over
+
+Either the agent writes or a person does, never both.
+
+| | What happens |
+| --- | --- |
+| Take over | The agent finishes the answer it has begun, then it is silent. Its open question is off the table, so a "yes" now answers the person |
+| While a person has the chat | The agent reads along. It shows what the customer wants, suggests an answer in their language, and fills the day or the address into the forms. STOP works as always |
+| Write | In your own words, or with ready-made sentences in the customer's language. If it sounds like a discount or a refund, the console asks again before it sends it |
+| Change something | Book a slot, correct the address, switch to online payment, send it back, stop all messages. Each goes the same way as a customer's "yes": saved first, sent with a key, checked in the TMS. A double click books once. The customer gets the confirmation in their own language |
+| Give it back | The console shows beforehand what the agent will write next |
+| Close it with a note | For everything that was solved in another way, for example on the phone |
+| Go home without a word | After an hour (ten minutes if it is solved) the chat goes back to the agent. If the customer still waits for an answer, it goes to "Needs a person" |
+
+**When the TMS never answers.** After six hours without a clear answer nobody knows whether a change was made. The chat then shows a red box with two buttons, and both look at the parcel in the TMS first. "Check and try again" sends the change only if it is not there. "Give up on it" frees the parcel only if the TMS shows that it is not there.
+
+**Test runs are protected.** Chats that come in over the test hooks can be watched live, but nobody can step in before the run has been quiet for a minute.
+
+## The customer's side
+
+The page looks like WhatsApp. A real WhatsApp number needs message templates that Meta has approved, so the pilot uses this page. The agent does not know which channel it speaks through.
+
+- **The link is the login.** It carries the parcel and our signature, so nobody can turn it into the link of another parcel. The page shows the chat and nothing else: no address, no phone number, no names of our staff.
+- **Answers to tap.** Under a question there are buttons: yes, another time, or the days and times that can be booked. A tap sends an ordinary message, so it can do nothing that typing cannot. A test plays every button for every day of a year.
+- **Sent twice, read once.** Each message gets an id on the phone. If the network loses our answer and the phone sends the "yes" again, we know it already. It does not agree to the next question by accident.
+- **Not too many.** Thirty messages in ten minutes for one parcel.
+
+**Be the customer.** The start page makes a fresh parcel in the TMS sandbox whose delivery has just failed. The visitor answers the agent on the phone and sees the timeline beside it.
+
+## Live, and still cheap
+
+An open page asks every four seconds for one short text, its pulse: the number of the last event and the time of the last change. Only when that is different, the page loads again. It stops in a hidden tab, and ten minutes after the last touch or movement.
+
+We could have pushed the news to the browser instead. That needs one more service or a server that never sleeps, and a desk does not notice four seconds.
+
+## How we count
+
+The numbers come from what the TMS has confirmed, not from what a chat says about itself. They are on the page together with these definitions.
+
+| Number | Definition |
+| --- | --- |
+| Contacted | Failed deliveries whose customer got a message from us. One failure counts once, however often its chat was started |
+| Resolved | The TMS has confirmed a new delivery slot or a return, because of this chat |
+| Rescued % | The TMS has confirmed a new delivery slot, as a share of everybody contacted. If the customer changes their mind and sends the parcel back, it is not rescued |
+| Time to resolve | Median, from the failed attempt to the confirmation by the TMS |
+| First contact | Median, from the failed attempt to our first message, and the share within 30 minutes |
+| By the agent alone | Resolved without anybody from the team in the chat |
+
+**When does the clock start?** With the failed attempt. Two cases are different. If the attempt failed before the agent was connected to that TMS account, the clock starts with the connection. In test runs over the hooks it starts with our first message, because testers pick old failures.
+
+A new address or a switch to online payment alone is **not** counted as resolved. The TMS books nothing by itself, so nobody would come.
+
+## Who answers in the live console?
+
+No real customers. The parcels come from the TMS sandbox, and nobody lives there. So there are three kinds of chats, and the console says for each one which it is: test runs over the hooks, visitors who play the customer, and the feed of our own sandbox account.
+
+For the feed, `pnpm customers` lets the sample customers of the client's pilot pack answer: each chat gets one with the same reason and language. Only their words come from the pack. What the agent makes of them and what the TMS then confirms is real, and a line in the timeline says that a script answers for this customer.
+
+## What is not there
+
+- **Roles.** Everybody who can log in can do everything. The timeline says who did what.
+- **A sound or a message** when a customer needs a person. There is the red number in the menu.
+- **Notes for the courier.** The agent understands "call me first", but does not pass it on yet.
