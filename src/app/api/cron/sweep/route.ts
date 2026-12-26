@@ -5,5 +5,6 @@ import { env } from "@/lib/env";
 export const maxDuration = 60;
 
 export function POST(request: Request) {
-  return sweepHook({ ...liveChat("background"), secret: env().CRON_SECRET }, request);
+  const { CRON_SECRET: secret, REMIND_AFTER_MINUTES: waitMinutes } = env();
+  return sweepHook({ ...liveChat("background"), secret, waitMinutes }, request);
 }

@@ -1,6 +1,7 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { conversations, messages, shipments, type Conversation, type Shipment } from "@/db/schema";
-import { receiveMessage, reportSettled, startConversation, type ChatDeps } from "@/chat/converse";
+import { receiveMessage, reportSettled, startConversation } from "@/chat/converse";
+import type { ChatDeps } from "@/chat/store";
 import { tmsForTenant } from "@/tms/tenants";
 import { settleDue } from "@/writes/settle";
 import type { FakeNdr } from "../../fake-tms/server";
@@ -27,10 +28,10 @@ export async function createChatWorld(options: WorldOptions = {}) {
       .then((parcel) => parcel!);
 
   /** Starts a chat about a parcel the TMS already knows. */
-  async function startAgain(awb: string) {
+  async function startAgain(awb: string, channel: Conversation["channel"] = "eval") {
     const started = await startConversation(
       deps,
-      { tenantId: tenant.id, awb, channel: "eval" },
+      { tenantId: tenant.id, awb, channel },
       { deadline: Date.now() + 10_000 },
     );
     if (!started) throw new Error(`The TMS does not know ${awb}`);
@@ -60,7 +61,14 @@ export async function createChatWorld(options: WorldOptions = {}) {
     chatDeps: deps,
     startAgain,
     /** Creates a failed delivery in the TMS and starts a chat about it. */
-    start: (ndr: Partial<FakeNdr> = {}) => startAgain(tms.addNdr(apiKey, ndr).awb),
+    start: (ndr: Partial<FakeNdr> = {}, channel?: Conversation["channel"]) => startAgain(tms.addNdr(apiKey, ndr).awb, channel),
+    /** As if nothing had happened in these chats for so long. */
+    async silentFor(minutes: number, ...chats: { conversationId: string }[]): Promise<void> {
+      await db
+        .update(conversations)
+        .set({ updatedAt: sql`now() - ${minutes} * interval '1 minute'` })
+        .where(inArray(conversations.id, chats.map((chat) => chat.conversationId)));
+    },
     /** The background job, some minutes later: finish open writes, then tell the customers. */
     async sweep({ withinMs = 10_000 } = {}): Promise<number> {
       await world.minutesLater();

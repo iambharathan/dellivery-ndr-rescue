@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { receiveMessage, startConversation, type ChatDeps } from "@/chat/converse";
+import { receiveMessage, startConversation } from "@/chat/converse";
+import type { ChatDeps } from "@/chat/store";
 import { istDate } from "@/lib/ist";
 import { parcelState } from "@/tms/types";
 import { inParallel, play, summary, type Agent, type Tms } from "../../evals/play";

@@ -1,32 +1,30 @@
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { combine, needsSecondReader } from "@/agent/combine";
 import { afterWrites, decide, openChat, type Decision, type WriteOutcome } from "@/agent/decide";
 import { openingLanguage, type Language } from "@/agent/language";
-import { write, type Part } from "@/agent/messages";
+import { write } from "@/agent/messages";
 import { read } from "@/agent/read";
-import type { Reading } from "@/agent/reading";
 import { askedPart, type ChatStatus } from "@/agent/state";
-import type { Db, Tx } from "@/db/client";
-import {
-  conversations,
-  messages,
-  ndrEvents,
-  shipments,
-  timelineEvents,
-  type Accepted,
-  type Conversation,
-  type NdrEvent,
-  type Shipment,
-  type TmsWrite,
-} from "@/db/schema";
+import { conversations, ndrEvents, shipments, type Accepted, type Conversation, type TmsWrite } from "@/db/schema";
 import { storeNdrs } from "@/ingest/store-ndrs";
 import { log } from "@/lib/log";
-import type { TmsClient } from "@/tms/client";
 import { parcelColumns } from "@/writes/intent";
 import { requestWrite } from "@/writes/request";
 import { settle } from "@/writes/settle";
 import { factsOf } from "./facts";
 import { ChatBusy, ChatLost, updateChat, withChat } from "./lease";
+import { endOptedOutChats, hasSaidStop, rememberStop } from "./opt-out";
 import { checkPincode } from "./pincodes";
+import {
+  addMessage,
+  explain,
+  loadParcel,
+  lockParcel,
+  reload,
+  saveReply,
+  type ChatDeps,
+  type Understood,
+} from "./store";
 
 /**
  * The conversation service: it connects the brain (src/agent, pure functions) with the database and
@@ -37,14 +35,6 @@ import { checkPincode } from "./pincodes";
  * Every arrow is a point where the server may die. What is saved before it is enough to continue
  * after it, so a "yes" is never lost and never booked twice.
  */
-
-export interface ChatDeps {
-  db: Db;
-  tmsFor: (tenantId: string) => Promise<TmsClient>;
-  backoff?: { baseMs: number; maxMs: number };
-  /** The clock, for tests. */
-  now?: () => Date;
-}
 
 export interface Started {
   conversationId: string;
@@ -88,6 +78,8 @@ export async function openConversation(
 ): Promise<Started> {
   return db.transaction(async (tx) => {
     const { shipment, event } = await lockParcel(tx, input.shipmentId, input.ndrEventId);
+    // STOP outlives the chat it was said in.
+    const isSilent = await hasSaidStop(tx, shipment, input.channel);
     await tx
       .update(conversations)
       .set({ status: "superseded", updatedAt: sql`now()` })
@@ -96,8 +88,7 @@ export async function openConversation(
     const facts = factsOf(shipment, event);
     const language = openingLanguage(shipment.preferredLanguage, shipment.pincode);
     const opening = openChat(facts, now(), { languageIsGuessed: !shipment.preferredLanguage });
-    // STOP outlives the chat it was said in.
-    const status = shipment.optedOut ? "opted_out" : opening.status;
+    const status = isSilent ? "opted_out" : opening.status;
     const [chat] = await tx
       .insert(conversations)
       .values({
@@ -112,7 +103,7 @@ export async function openConversation(
       })
       .returning();
     if (!chat) throw new Error("The conversation was not saved");
-    if (shipment.optedOut) return { conversationId: chat.id, messages: [] };
+    if (isSilent) return { conversationId: chat.id, messages: [] };
 
     const text = write(opening.reply, { language, facts, now: now() });
     await addMessage(tx, chat, { sender: "agent", text, trace: { rule: opening.rule, language } });
@@ -208,12 +199,23 @@ async function answer(
   const facts = factsOf(shipment, event);
   const state = message.isAnswer ? chat.state : { ...chat.state, question: null };
 
-  const reading = read(message.text, {
+  const rules = read(message.text, {
     asked: askedPart(state.question),
     names: [facts.brand, ...shipment.items.map((item) => item.name), ...facts.customerName.split(/\s+/)],
   });
+  const second =
+    deps.secondReader && needsSecondReader(rules)
+      ? await deps.secondReader({
+          ...message,
+          tenantId: chat.tenantId,
+          conversationId: chat.id,
+          question: state.question,
+          parcel: [facts.customerName, facts.address.line1, facts.address.landmark ?? "", facts.address.city],
+        })
+      : null;
+  const reading = combine(rules, second, state.question);
   const language = reading.language ?? chat.language;
-  const understood = { messageId: message.id, reading };
+  const understood: Understood = { messageId: message.id, reading, readBy: reading === rules ? "rules" : "ai" };
 
   const typed = reading.address?.pincode;
   const pincode =
@@ -228,6 +230,7 @@ async function answer(
   if (decision.changes.length === 0) return saveReply(deps, { chat, token, decision, language, understood });
 
   const isSaved = await saveChanges(deps, { chat, token, decision, language, understood, deadline });
+  if (isSaved && decision.status === "opted_out") await endOptedOutChats(db);
   chat = await reload(db, chat);
   if (isSaved) return report(deps, chat, token, deadline);
   return saveReply(deps, { chat, token, decision: earlierChangeStuck(chat), language, understood });
@@ -256,7 +259,8 @@ async function saveChanges(
   for (;;) {
     try {
       await deps.db.transaction(async (tx) => {
-        await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
+        const { shipment } = await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
+        if (decision.status === "opted_out") await rememberStop(tx, chat, shipment);
         const changes: Accepted["changes"] = [];
         for (const intent of decision.changes) {
           const saved = await requestWrite(tx, { shipmentId: chat.shipmentId, intent, requestedBy: "agent" });
@@ -320,51 +324,8 @@ async function report(deps: ChatDeps, chat: Conversation, token: string, deadlin
     token,
     decision,
     language: chat.language,
-    accepted: isWaiting ? { ...accepted, toldToWait: true } : null,
+    also: { accepted: isWaiting ? { ...accepted, toldToWait: true } : null },
   });
-}
-
-/** Saves the new state of the chat together with the reply that belongs to it. */
-async function saveReply(
-  { db, now = () => new Date() }: ChatDeps,
-  input: {
-    chat: Conversation;
-    token: string;
-    decision: Decision;
-    language: Language;
-    accepted?: Accepted | null;
-    understood?: Understood;
-  },
-): Promise<string[]> {
-  const { chat, token, decision, language, understood } = input;
-  return db.transaction(async (tx) => {
-    const { shipment, event } = await lockParcel(tx, chat.shipmentId, chat.ndrEventId);
-    const text = write(decision.reply, { language, facts: factsOf(shipment, event), now: now() });
-    const isNewStatus = decision.status !== chat.status;
-    await updateChat(tx, chat.id, token, {
-      state: decision.state,
-      status: decision.status,
-      language,
-      ...(input.accepted === undefined ? {} : { accepted: input.accepted }),
-      ...(isNewStatus ? { resolvedAt: decision.status === "resolved" ? now() : null } : {}),
-    });
-    if (understood) await explain(tx, understood, decision.rule);
-    if (text) await addMessage(tx, chat, { sender: "agent", text, trace: { rule: decision.rule, language, says: says(decision.reply) } });
-    const summary = isNewStatus && STATUS_ON_TIMELINE[decision.status];
-    if (summary) await addToTimeline(tx, chat, `chat.${decision.status}`, "agent", summary);
-    return text ? [text] : [];
-  });
-}
-
-const STATUS_ON_TIMELINE: Partial<Record<ChatStatus, string>> = {
-  resolved: "Solved",
-  needs_human: "A person needs to take over",
-  closed: "Ended politely",
-  opted_out: "Customer opted out: no more messages",
-};
-
-function says(reply: Part[]): string[] {
-  return reply.map((part) => (part.say === "question" ? `ask: ${part.question.ask}` : part.say));
 }
 
 /** The TMS has not confirmed the last change. Nothing new until we know. */
@@ -387,78 +348,4 @@ function earlierChangeStuck(chat: Conversation): Decision {
     reply: [{ say: "could_not_do_it" }],
     changes: [],
   };
-}
-
-// --- Database helpers -----------------------------------------------------------------------------
-
-/**
- * Every transaction that changes a chat locks its parcel first, always in this order. Two workers
- * can then wait for each other, but never block each other for good.
- */
-async function lockParcel(tx: Tx, shipmentId: string, ndrEventId: string) {
-  const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, shipmentId)).for("update");
-  const event = await tx.query.ndrEvents.findFirst({ where: eq(ndrEvents.id, ndrEventId) });
-  return known(shipment, event);
-}
-
-async function loadParcel(db: Db, chat: Conversation) {
-  const shipment = await db.query.shipments.findFirst({ where: eq(shipments.id, chat.shipmentId) });
-  const event = await db.query.ndrEvents.findFirst({ where: eq(ndrEvents.id, chat.ndrEventId) });
-  return known(shipment, event);
-}
-
-function known(shipment: Shipment | undefined, event: NdrEvent | undefined): { shipment: Shipment; event: NdrEvent } {
-  if (!shipment || !event) throw new Error("The parcel of this chat is gone");
-  return { shipment, event };
-}
-
-async function reload(db: Db, chat: Conversation): Promise<Conversation> {
-  const current = await db.query.conversations.findFirst({ where: eq(conversations.id, chat.id) });
-  if (!current || current.status === "superseded") throw new ChatLost(`Chat ${chat.id} was taken over`);
-  return current;
-}
-
-async function addMessage(
-  tx: Tx,
-  chat: Conversation,
-  message: { sender: "customer" | "agent" | "ops"; text: string; trace?: Record<string, unknown> },
-): Promise<number> {
-  const [saved] = await tx
-    .insert(messages)
-    .values({ tenantId: chat.tenantId, conversationId: chat.id, ...message })
-    .returning({ id: messages.id });
-  if (!saved) throw new Error("The message was not saved");
-  const summary = { customer: "Customer wrote", agent: "Agent wrote", ops: "Ops wrote" }[message.sender];
-  await addToTimeline(tx, chat, `chat.${message.sender}`, message.sender, summary, { message_id: saved.id });
-  return saved.id;
-}
-
-/** The timeline says that something was written, not what. The text stays in one table. */
-async function addToTimeline(
-  tx: Tx,
-  chat: Conversation,
-  kind: string,
-  actor: string,
-  summary: string,
-  data: Record<string, unknown> = {},
-): Promise<void> {
-  await tx.insert(timelineEvents).values({
-    tenantId: chat.tenantId,
-    shipmentId: chat.shipmentId,
-    kind,
-    actor,
-    summary,
-    data: { conversation_id: chat.id, ...data },
-  });
-}
-
-/** What the agent read in one customer message. */
-interface Understood {
-  messageId: number;
-  reading: Reading;
-}
-
-/** Keeps what the agent understood next to the customer's message, so ops can see why it acted. */
-async function explain(tx: Tx, { messageId, reading }: Understood, rule: string): Promise<void> {
-  await tx.update(messages).set({ trace: { reading, rule } }).where(eq(messages.id, messageId));
 }

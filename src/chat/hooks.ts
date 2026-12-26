@@ -5,7 +5,8 @@ import { conversations, shipments, tenants } from "@/db/schema";
 import { log } from "@/lib/log";
 import { TmsNoAnswer, TmsRejected } from "@/tms/errors";
 import { ensureTenant } from "@/tms/tenants";
-import { receiveMessage, startConversation, type ChatDeps } from "./converse";
+import { receiveMessage, startConversation } from "./converse";
+import type { ChatDeps } from "./store";
 import { ChatBusy } from "./lease";
 
 /**

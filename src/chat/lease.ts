@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
 import { conversations, type Conversation } from "@/db/schema";
 import { sleep } from "@/lib/sleep";
@@ -59,7 +59,10 @@ export async function withChat<T>(
   }
 }
 
-/** Changes the chat, but only while we still own it. */
+/**
+ * Changes the chat, but only while we still own it. And once a customer has said STOP, it stays that way:
+ * a worker that is still busy with an older message can no longer open the chat again.
+ */
 export async function updateChat(
   tx: Tx,
   conversationId: string,
@@ -69,7 +72,12 @@ export async function updateChat(
   const [chat] = await tx
     .update(conversations)
     .set({ ...values, updatedAt: sql`now()` })
-    .where(and(mine(conversationId, token), sql`${conversations.status} <> 'superseded'`))
+    .where(
+      and(
+        mine(conversationId, token),
+        notInArray(conversations.status, values.status === "opted_out" ? ["superseded"] : ["superseded", "opted_out"]),
+      ),
+    )
     .returning();
   if (!chat) throw new ChatLost(`Chat ${conversationId} was taken over`);
   return chat;
