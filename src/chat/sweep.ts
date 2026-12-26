@@ -5,6 +5,7 @@ import { settleDue } from "@/writes/settle";
 import { reportSettled } from "./changes";
 import { releaseLeftChats } from "./desk";
 import { followUp } from "./follow-up";
+import { saveRun } from "./job-runs";
 import { startNewChats } from "./new-chats";
 import { endOptedOutChats } from "./opt-out";
 import type { ChatDeps } from "./store";
@@ -37,5 +38,6 @@ export async function sweepHook(
 
   const done = { settled, reported, silenced, released, started, reminded, handed_over: handedOver };
   if (Object.values(done).some((count) => count > 0)) log.info("sweep.done", done);
+  await saveRun(deps.db, { tookMs: Date.now() - startedAt, done });
   return Response.json(done);
 }

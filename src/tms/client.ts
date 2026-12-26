@@ -32,7 +32,7 @@ export const DEFAULT_TIMING: TmsTiming = {
   budgetMs: 90_000,
 };
 
-/** One HTTP call, as recorded for the integration health page. It never holds a body. */
+/** One HTTP call, as recorded for the timeline and the page "Health". It never holds a body. */
 export interface TmsCall {
   method: string;
   route: string;

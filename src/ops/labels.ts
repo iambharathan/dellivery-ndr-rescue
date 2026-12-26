@@ -81,6 +81,14 @@ export function policyText({ tone, may, languages }: BrandPolicy): string | null
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Why the AI gave no answer. The codes come from src/ai/model.ts. */
+export function aiFailure(outcome: string): string {
+  if (/credit|quota/.test(outcome)) return "the account has no credit left";
+  if (/^40[13]/.test(outcome)) return "the key is not accepted";
+  if (/timeout/i.test(outcome)) return "it takes too long";
+  return outcome;
+}
+
 /** "SOME_NEW_CODE" becomes "Some new code". */
 function sentence(code: string): string {
   const words = code.toLowerCase().replaceAll("_", " ");
