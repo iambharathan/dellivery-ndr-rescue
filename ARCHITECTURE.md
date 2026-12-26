@@ -187,6 +187,7 @@ erDiagram
     text language
     jsonb state "what the agent remembers"
     jsonb accepted "agreed, but not reported yet"
+    text call_state "ringing, answered, missed, ..."
     uuid handled_by "the person who has it"
     timestamptz lease_until
   }
@@ -232,14 +233,15 @@ Five small tables are not in the picture: `feed_state` (how far we have read the
 
 ## The job that runs every minute
 
-The scheduler in the database calls `POST /api/cron/sweep` with a secret. [The job](src/chat/sweep.ts) then does six things, and each has its share of the minute:
+The scheduler in the database calls `POST /api/cron/sweep` with a secret. [The job](src/chat/sweep.ts) then does seven things, and each has its share of the minute:
 
 1. Finish changes that are still waiting for the TMS.
 2. Tell those customers how it went.
 3. End the chats of phone numbers that have said STOP.
 4. Give chats back to the agent that a person has left without a word.
-5. Read the end of the TMS feed, and write to every new customer.
-6. Remind silent customers once. Give those who stay silent to a person.
+5. End calls that nobody has picked up.
+6. Read the end of the TMS feed, and write to every new customer.
+7. Remind silent customers once. Give those who stay silent to a person.
 
 It may be called twice at the same time, or not at all for a while. Every chat and every change belongs to one server at a time, and what is not done now is due again in the next minute. At the end it leaves a line in `job_runs`. If no new line comes, the console raises the alarm.
 
@@ -277,6 +279,7 @@ It may be called twice at the same time, or not at all for a while. Every chat a
 | --- | --- | --- | --- |
 | An AI that fills in a form | An AI agent that calls tools by itself | A wrong tool call is a courier at the wrong door. With a form, our code can check everything before it happens, and we can test every rule | Every new kind of wish needs new code |
 | A web page that looks like WhatsApp | Real WhatsApp | Meta has to approve every template first. That does not fit into five days | Nobody gets a message on their phone yet. The agent does not know which channel it speaks through, so this can be changed |
+| [A call](docs/console.md#the-agent-can-call) that rings on the customer's web page, answered with keys | A phone line, and an AI that listens | A phone line needs a contract with a phone company. And a word that is heard wrongly is a wrong delivery | It rings only while the page is open. A phone company would take the place of the page and nothing else |
 | Fixed texts | Replies written by the AI | A brand has already paid for a promise that somebody made. And a "yes" only counts if we know exactly what the customer has read | It sounds less natural. A new language needs new texts and new word lists |
 | Rules first, then the AI | The AI for every message | Free, instant, the same every time. STOP must not depend on another company. When the AI is down, the agent still works | Two readers to look after, and lists of words that grow |
 | One app and one database | A queue, workers, a cache | Fewer parts that can fail. The yes and its change fit into one transaction, which two systems cannot do | Background work moves in steps of one minute. If the database is down, everything is |
@@ -310,7 +313,7 @@ The free plans of Vercel and Supabase are enough for the pilot. They are not mea
 
 What we would do next, in this order:
 
-1. **WhatsApp.** A new channel beside `web`: a webhook for what customers write, and approved templates for the first message and the reminder. The brain, the writes and the console stay as they are.
+1. **WhatsApp, and a phone line for the call.** WhatsApp is a new channel beside `web`: a webhook for what customers write, and approved templates for the first message and the reminder. The brain, the writes and the console stay as they are.
 2. **An alarm that wakes somebody.** The console shows a red line when something stops, and `/api/health` answers with 503. But nobody is called at night. An uptime service on that address would do it.
 3. **Forgetting.** Nothing is deleted yet. Legal has to say how long a chat may be kept.
 4. **Accounts and roles.** The company's own login, and different rights for the desk and for brands.

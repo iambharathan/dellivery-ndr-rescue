@@ -160,7 +160,7 @@ It is written in the language the TMS has on file. If there is none, the agent u
 
 **Answers to tap.** On the customer's page there are buttons under a question, see [the customer's side](console.md#the-customers-side). They send ordinary messages, so there is only one way into the agent.
 
-**Nobody answers.** After two hours the agent asks once more, only between 9 and 21 o'clock, and only if the TMS says that the parcel is still waiting. After two more hours a person takes over. Two hours is our own choice, and a setting.
+**Nobody answers.** After two hours the agent asks once more, only between 9 and 21 o'clock, and only if the TMS says that the parcel is still waiting. After two more hours a person takes over, who can [let the agent call](console.md#the-agent-can-call). Two hours is our own choice, and a setting.
 
 **STOP.** The agent tells the TMS, confirms once, and never writes again. The TMS closes only that one parcel, but the customer means us. So we also remember the phone number: all chats with it end, and later parcels do not start a new one. In test runs STOP covers only its own parcel, because all test parcels of the sandbox share one phone number.
 

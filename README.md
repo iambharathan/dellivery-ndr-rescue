@@ -13,7 +13,7 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track.
 
 ## Live site and test login
 
-- **Site:** https://dellivery-rescue.vercel.app. On the start page you can be the customer: choose what went wrong and a language, and answer the agent on a phone, with the timeline beside it
+- **Site:** https://dellivery-rescue.vercel.app. On the start page you can be the customer: choose what went wrong and a language, and answer the agent on a phone, with the timeline beside it. "Let the agent call you" makes that phone ring
 - **Console:** [log in](https://dellivery-rescue.vercel.app/login) with the username `reviewer` and the password `tKAjguKqlRkZ`
 - **Test hooks:** switched on, see [below](#the-test-hooks)
 - **Health:** https://dellivery-rescue.vercel.app/api/health says whether the background job runs, and which commit is live. The console has a page "Health" with more
@@ -30,6 +30,7 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track.
 | M6 | Safety: names, phone numbers and addresses are hidden from the AI and from the logs, no promises about money, STOP for the whole phone number | Done |
 | G1 | Accuracy report and cost per rescue, [both explained here](docs/accuracy.md) and shown in the console | Done |
 | G2 | [Settings per brand](docs/console.md#settings-per-brand): tone, what the agent may change alone, languages | Done |
+| Bonus | [A voice call](docs/console.md#the-agent-can-call) for customers who do not answer. It rings on the customer's web page, not yet on a phone line | Done |
 | Bonus | Pincode check with the TMS, replies in Hindi and Tamil script | Done |
 | | The two test hooks under `/api/eval` | Done |
 
@@ -110,9 +111,9 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 
 | Folder | What is in it |
 | --- | --- |
-| `src/agent` | The brain: reading a message, deciding, the texts. No database and no network |
+| `src/agent` | The brain: reading a message, deciding, the texts, and how they sound on the phone. No database and no network |
 | `src/ai` | Hides everything private, asks the AI model, and puts the customer's own words back |
-| `src/chat` | One customer message from start to end, what the team can do in a chat, the test hooks, STOP, the reminder, the background job |
+| `src/chat` | One customer message from start to end, what the team can do in a chat, the voice call, the test hooks, STOP, the reminder, the background job |
 | `src/ops` | What the console shows: list, filters, timeline, numbers, cost, settings per brand, login |
 | `src/app` | The pages and web routes: console, the customer's phone, the start page |
 | `src/tms` | The only code that talks to the TMS: client, rate limit, reply shapes |
@@ -135,6 +136,7 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | 25 and 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 4 code, tests and documents: console, takeover, numbers, the customer's phone page. Found and fixed mistakes in the browser | The start of phase 4, and to go on without me overnight |
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 5 code, tests and documents: accuracy report, cost per rescue, settings per brand. Fixed the mistakes that the played customers had shown. Wrote ARCHITECTURE.md (phase 6) | To carry out the rest of the plan overnight, without me |
 | 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote 289 chats and 790 short sentences of our own to test the agent without the AI, repaired what went wrong, and added the health page | OpenAI credit is only for the product and for tests that need it, and not for writing test data |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the voice call: what the agent says, the phone page, the button in the console, tests and documents. Tried it in the browser | The plan with this bonus at the end, after everything that is mandatory |
 | 25 and 26 Dec 2026 | OpenAI models, called by scripts of Claude Code | `gpt-6-luna` and `gpt-6.1-terra` listed everyday words, wrote made-up chats to collect more of them, and checked the list for names. It says which words may pass the masking. `gpt-6.2-sol` wrote the messages of the exams. `gpt-6.1-terra` played the customers of whole chats. No customer data was used | |
 
 **Inside the product,** OpenAI's `gpt-6-luna` reads the messages that our own rules cannot. It sees no names, phone numbers or addresses, it writes nothing to customers, and it cannot change anything in the TMS. See [the two readers](docs/agent.md#the-two-readers).

@@ -30,6 +30,24 @@ Either the agent writes or a person does, never both.
 
 **Test runs are protected.** Chats that come in over the test hooks can be watched live, but nobody can step in before the run has been quiet for a minute.
 
+## The agent can call
+
+Some people do not read chats. When a customer does not answer, the team can let the agent call them, with one click under the chat. It rings on the customer's page, like a call on WhatsApp. Then the agent says who it is, asks its question, and names the keys that answer it:
+
+> "Hello Priya, this is an automatic call from Dellivery, about your boAt order. Shall we deliver it tomorrow, Saturday 26 December, in the evening? For yes, press 1. For another time, press 2. To talk to a person, press 9. To get no more messages, press 7."
+
+- **It is the same chat, read aloud.** A key sends the words of a button as an ordinary message. So the rules, the exactly-once writes and the timeline work as always, and a call can do nothing that the chat cannot. A test plays every call with up to three answers, for every kind of failure and in all four languages.
+- **A person starts it, once per chat,** between 9 and 21 o'clock. The head of operations said: "One reminder. Then it comes to my team. We don't spam." Before it rings, we look into the TMS, because the parcel may be settled already.
+- **Keys, not speech.** To understand a voice we would have to send it to another company. And a word that is heard wrongly is a wrong delivery. A key is always clear.
+- **Nobody can press an address.** If the agent needs one, it asks for it in the chat and says goodbye.
+- **The voice comes from the customer's device.** We use only voices that are installed there. The others send each sentence, with the name and the address in it, to the maker of the browser. If there is none for the language, the words on the screen are enough.
+- **STOP is always one of the keys.** The agent confirms it, says goodbye, and never comes back.
+- **Taking over ends the call.** From then on a person writes in the chat.
+
+**What it is not:** a phone line. It rings only while the customer's page is open. For a real one we need a phone company such as Exotel or Twilio. It would ask our server what to say and which keys there are, and both come from the same code as today. Its price would then be part of the cost per rescue.
+
+To hear it, choose "Let the agent call you" while you are [the customer](#the-customers-side).
+
 ## Settings per brand
 
 Each brand has its own idea of how somebody should write in its name. The page "Brands" shows them with an example that changes while you choose.
@@ -55,7 +73,7 @@ The page looks like WhatsApp. A real WhatsApp number needs message templates tha
 - **Sent twice, read once.** Each message gets an id on the phone. If the network loses our answer and the phone sends the "yes" again, we know it already. It does not agree to the next question by accident.
 - **Not too many.** Thirty messages in ten minutes for one parcel.
 
-**Be the customer.** The start page makes a fresh parcel in the TMS sandbox whose delivery has just failed. The visitor answers the agent on the phone and sees the timeline beside it.
+**Be the customer.** The start page makes a fresh parcel in the TMS sandbox whose delivery has just failed. The visitor answers the agent on the phone, sees the timeline beside it, and can let the agent call.
 
 ## Is everything running?
 
