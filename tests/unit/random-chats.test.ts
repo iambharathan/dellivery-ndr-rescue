@@ -29,7 +29,7 @@ const NEW_OR_WRONG = [
   "mera address galat hai",
 ];
 const THE_OLD_ONE = ["deliver to the old address", "purane address pe hi bhej do"];
-const FINE = ["the address is correct", "address sahi hai"];
+const FINE = ["the address is correct", "address sahi hai", "my address has not changed"];
 const YES = ["yes", "haan"];
 const ANYTHING = [
   ...["no", "thanks", "hello", "blargh foo", "zzz qqq"],
@@ -38,6 +38,8 @@ const ANYTHING = [
   ...["I have no cash", "I will pay online", "I will pay cash", "change the payment", "give me a discount"],
   ...["cancel it", "I don't want it", "cancel it or come on Monday", "what is in the parcel?", "who won the match?"],
   ...["I want to talk to a person", "you idiots, bloody thieves"],
+  ...["I have already paid", "I can't do UPI", "no cash today, come tomorrow", "Can't you come today evening?", "yes, why not", "Alright, Monday evening is fine"],
+  ...["Tomorrow evening, no, make it Monday", "I refused it by mistake", "I ordered it by mistake", "it was delivered yesterday", "Cancel it. Actually no, I want it"],
 ];
 const FAILURES = [
   { reasonCode: "CUSTOMER_NOT_REACHABLE" },

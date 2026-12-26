@@ -1,5 +1,6 @@
+import { takeOutNotThisWay, withoutPoliteNot, withoutWhyNot } from "./nots";
 import type { DayRef, Say, Time, Times } from "./reading";
-import { dropRuledOut, forgetThePast, GAP, readWhen, type When } from "./when";
+import { dropRuledOut, forgetTheCorrected, forgetThePast, GAP, readWhen, type When } from "./when";
 import {
   A_BARE_NO,
   ABOUT_SOMETHING_ELSE,
@@ -87,7 +88,8 @@ export interface Meaning {
  * It takes out every phrase it knows, in order, and returns what is left as `unread`. That way we
  * know when we have NOT understood everything: "yes" and "yes, but call my brother" are not the same.
  */
-export function findMeaning(text: string, names: string[] = []): Meaning {
+export function findMeaning(message: string, names: string[] = []): Meaning {
+  const text = withoutWhyNot(message);
   const heard = new Set<string>();
   const all = clausesOf(text);
   const isOneQuestion = all.length === 1 && /[?？]\s*$/.test(text);
@@ -98,6 +100,7 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
     .map((clause) => forgetThePast(withoutNames(clause, names)))
     .map((clause) => takeOutNoLandmark(clause, (say) => heard.add(say)))
     .map((clause) => takeOutTheOldAddress(clause, (say) => heard.add(say)))
+    .map((clause) => takeOutNotThisWay(clause, (say) => heard.add(say)))
     // "Is my address right?" asks, and "my address is right" answers.
     .map((clause) => takeOutTheAddress(clause, (say) => heard.add(say === "address_ok" && (isQuestion(clause) || isOneQuestion) ? "question" : say)))
     // "I will tell you tomorrow": that is the day of their answer, not of the delivery.
@@ -115,7 +118,7 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
       left,
     );
 
-  const wanted = clauses.map(dropRuledOut);
+  const wanted = forgetTheCorrected(clauses).map(dropRuledOut);
   const refused = wanted.flatMap((clause) => clause.refused);
   const parts = answerOnly(wanted.map(({ text }) => text)).map((clause) => takeOut(clause, FIRST));
   const { text: afterWhen, days, slots, ...when } = readWhen(parts.join("|"));
@@ -131,7 +134,7 @@ export function findMeaning(text: string, names: string[] = []): Meaning {
   }
   if (heard.delete("cash") && !heard.has("pay_online")) heard.add("pay_cash");
   // "Kal nahi", and no other day: a no to the day we asked about.
-  if (refused.length > 0 && !day && !slot) heard.add("no");
+  if (refused.length > 0 && !day && !slot && !heard.has("no_cash")) heard.add("no");
 
   let unread = [left, ...setAside, ...unsure].join(" ").split(/[ |·]+/).filter(Boolean);
   // "Call me please", and nothing else. "Call me before you come" says more than that, and is for the courier.
@@ -286,8 +289,8 @@ function clausesOf(text: string): string[] {
     .replace(/\btom(?= (?:morning|mrng|mrning|morng|noon|afternoon|aftn|evening|evng|eve|night|by|at|after|before|around|pls|plz|please|only|itself)\b)/gi, "tomorrow")
     .replace(/(?<=\b(?:come|deliver|deliver it|send it|by|on|for|till) )tom\b/gi, "tomorrow")
     .replace(/\b(this|is|iss) no\b\.?(?= (?:pe|par|ko|se|ka|ke|as|off|from|on|out)\b)/gi, "$1 number")
-    .split(/[,.;:!?।\n()…]+|\s[-–]\s/)
-    .map(plain)
+    .split(/(?<=[?？])|[,.;:!।\n()…]+|\s[-–]\s/)
+    .map((part) => withoutPoliteNot(plain(part), /[?？]$/.test(part)))
     // "Thanks ji", "hello ji": after another word it is only polite. Alone or in front it is a yes: "ji", "ji bhej do".
     .map((clause) => clause.replace(/(?<=\S) (?:ji|jee|जी)(?= )/gu, ""))
     // "Bhej do na", "theek hai na yaar": at the end it only asks nicely. In "na", "mat aana" and "haan ya na" it is a no.

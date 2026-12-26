@@ -26,10 +26,11 @@ export const SAYS = [
 ] as const;
 /**
  * Only our rules tell these apart: "another time" and "the payment" from "change" (they say what to change, but not
- * into what), "there is no landmark here" from "no" (it is no answer to "shall we come tomorrow?"), and "then deliver
- * to the old address" from "the address is right" (it is no yes to the new one that we have just asked about).
+ * into what), "there is no landmark here" from "no" (it is no answer to "shall we come tomorrow?"), "then deliver
+ * to the old address" from "the address is right" (it is no yes to the new one that we have just asked about), and
+ * "I have already paid" from "I want to pay online".
  */
-export type Say = (typeof SAYS)[number] | "change_when" | "change_payment" | "no_landmark" | "old_address";
+export type Say = (typeof SAYS)[number] | "change_when" | "change_payment" | "no_landmark" | "old_address" | "has_paid";
 
 /** A day the way people say it. Code turns it into a date (see slots.ts), never the reader. */
 export type DayRef =

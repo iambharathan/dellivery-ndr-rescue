@@ -65,8 +65,13 @@ const DAY_WORDS: [DayRef, string][] = [
     { kind: "later" },
     `next week*, nxt week*, next wk*, nxt wk*, next month*, nxt month*, after a week, after one week, in a week, after few days, after a few days, after some days,
      out of station, agle hafte*, agle mahine*, ek hafte baad, kuch din baad*, अगले हफ्ते*, अगले महीने*, अगले सप्ताह*,
-     एक हफ्ते बाद*, कुछ दिन बाद*, அடுத்த வாரம்*, அடுத்த மாதம்*, அடுத்த மாசம்*, ஒரு வாரம் கழித்து*, ஒரு வாரம் கழிச்சு*, adutha vaaram*, adutha varam*, adutha maasam*, adutha masam*`,
+     एक हफ्ते बाद*, कुछ दिन बाद*, அடுத்த வாரம்*, அடுத்த மாதம்*, அடுத்த மாசம்*, ஒரு வாரம் கழித்து*, ஒரு வாரம் கழிச்சு*, adutha vaaram*, adutha varam*, adutha maasam*, adutha masam*,
+     after new year*, after the new year*, next year*, new year ke baad*, agle saal*, month end*, end of the month*, end of month*, after the holidays*, after holidays*, after pongal*, after sankranti*, pongal ke baad*,
+     in january, in jan, in february, in feb, january me, january mein, jan me, jan mein, नए साल के बाद*, नये साल के बाद*, अगले साल*, महीने के आखिर*, जनवरी में, फरवरी में, பொங்கலுக்கு அப்புறம்*, பொங்கலுக்கு பிறகு*,
+     புத்தாண்டுக்கு அப்புறம்*, புத்தாண்டுக்கு பிறகு*, புத்தாண்டுக்குப் பிறகு*, நியூ இயர் அப்புறம்*, நியூ இயருக்கு அப்புறம்*, அடுத்த வருஷம்*, அடுத்த வருடம்*, ஜனவரில*, ஜனவரியில*`,
   ],
+  [{ kind: "date", day: 1, month: 1 }, "new years day, new year day, on new year, new year ko, new year pe, नए साल पर, நியூ இயர் அன்னைக்கு"],
+  [{ kind: "date", day: 31, month: 12 }, "new years eve, new year eve"],
   ...[
     "sunday*, ravivar*, raviwar*, itvar*, itwar*, itwaar*, रविवार*, इतवार*, संडे*, ஞாயிறு*, ஞாயிற்று*, சண்டே*, gnayiru*, gnaayiru*, nyayiru*, nyaayiru*, nyaayitru*, gnaayitru*",
     "monday*, mon, somvar*, somwar*, somvaar*, सोमवार*, मंडे*, திங்கள்*, திங்கட்*, திங்க கிழமை*, மண்டே*, thingal kizha*, thingal kila*, thingal*, thingakizh*, thingakila*, thinga kizha*, thinga kila*",
@@ -74,7 +79,7 @@ const DAY_WORDS: [DayRef, string][] = [
     "wednesday*, wed, budhvar*, budhwar*, budhvaar*, बुधवार*, वेडनेसडे*, புதன்*, budhan kizha*, budhan kila*, pudhan kizha*, pudhan kila*, pudhan*, puthan kizha*, puthan kila*",
     "thursday*, thu, thurs, guruvar*, guruwar*, brihaspativar*, veervar*, गुरुवार*, गुरूवार*, बृहस्पतिवार*, थर्सडे*, வியாழ*, viyazhan kizha*, viyazhan kila*, viyazha*, vyazha*, viyaazha*",
     "friday*, fri, shukravar*, shukrawar*, शुक्रवार*, फ्राइडे*, வெள்ளி*, velli kizha*, velli kila*, vellikizha*, vellikila*",
-    "saturday*, sat, weekend, shanivar*, shaniwar*, shanivaar*, शनिवार*, सैटरडे*, சனி*, sani kizha*, sani kila*, sanikizha*, sanikila*",
+    "saturday*, sat, weekend*, वीकेंड*, வீக்கெண்ட்*, வார இறுதி*, shanivar*, shaniwar*, shanivaar*, शनिवार*, सैटरडे*, சனி*, sani kizha*, sani kila*, sanikizha*, sanikila*",
   ].map((names, weekday): [DayRef, string] => [{ kind: "weekday", weekday }, names]),
 ];
 
@@ -172,12 +177,12 @@ const A_DAY = `(?:${[...DATES.map(([source]) => withoutGroups(source)), anyOf(DA
 const A_SLOT = `(?:${anyOf(SLOT_WORDS.map(([, list]) => list).join(","))})`;
 const BETWEEN_THEM = `(?: (?:${anyOf("ko, ke, ki, ka, in, the, at, on, of, को, के, की, का")})){0,3} `;
 const DAY_AND_SLOT = `(?:${A_DAY}${BETWEEN_THEM}${A_SLOT}|${A_SLOT}${BETWEEN_THEM}${A_DAY})`;
-const A_TIME = `(?:${DAY_AND_SLOT}|${A_DAY}|${A_SLOT})`;
+export const A_TIME = `(?:${DAY_AND_SLOT}|${A_DAY}|${A_SLOT})`;
 
 /** "I won't be home ...", "nobody is there ...", "don't schedule it for ...": English says it before the time. */
 const CANNOT = `(?<!(?:why|was|were|did|had) )(?:${anyOf(`wont, will not, not, cant, cannot, can not, unable, never, dont, do not, nobody, no one, noone, busy, away, travelling, traveling`)})`;
 const CANNOT_WHAT = `(?: (?:${anyOf(`be, available, home, there, here, free, around, able, to, at, in, on, by, for, during, the, my, a, it, this, that, any, will, is, are, receive, take,
-  accept, collect, get, pick, up, come, deliver, send, bring, schedule, keep, book, plan, make, do, need, needed, want, wanted, parcel, package, delivery, order`)})){0,8} `;
+  accept, collect, get, pick, up, come, deliver, send, bring, schedule, keep, book, plan, make, do, need, needed, want, wanted, parcel, package, delivery, order, door, gate, downstairs`)})){0,8} `;
 /** "... I am not available", "... main nahi le paungi", "... என்னால வாங்க முடியாது": the others, and often English, say it after. */
 const WORDS_BEFORE_THE_NOT = `(?: (?:${anyOf(`i, im, ill, am, we, will, is, be, its, it, we, are, that, would, the, time, slot, for, me, my, home, house, there, parcel, someone, delivery, also, too, any,
   main, mai, mein, mujhe, mujhse, hum, ham, humse, humko, koi, ghar, ghr, pe, par, pr, ko, ke, k, ka, ki, to, toh, bhi, hi, liye, order, sab, log, us, uss, is, iss, din, waqt, possible, available,
@@ -204,7 +209,7 @@ const A_CLOCK_TIME = `(?:(?:at|after|around) )?\\d{1,2} ?${withoutGroups(HALF)}`
 
 /** First "not evening", then "morning not": in "tomorrow morning not evening" the "not" belongs to the evening. */
 const RULED_OUT = [
-  `${CANNOT}${CANNOT_WHAT}(?:${A_TIME}|${A_CLOCK_TIME})`,
+  `${CANNOT}${CANNOT_WHAT}(?:${A_TIME}|${A_CLOCK_TIME})(?: (?:or|nor) (?:on |in the )?${A_TIME})*`,
   `${NO_BEFORE}(?:${A_DAY}|${A_SLOT})`,
   `${A_TIME}${WORDS_BEFORE_THE_NOT}${NOT_THEN}${UNLESS}`,
   `${A_TIME}${NOT_AFTER}${UNLESS}`,
@@ -231,6 +236,37 @@ export function forgetThePast(clause: string): string {
   return (isAboutThePast ? left.replace(MAYBE_PAST, GAP) : left).replace(YESTERDAY, GAP);
 }
 
+/**
+ * "Tomorrow evening. Actually, make it Monday": the last word counts, and the first one is forgotten. "Tomorrow morning,
+ * actually evening" still means tomorrow. And in "Why Monday? I want it tomorrow" the first day is ours, not theirs.
+ */
+export function forgetTheCorrected(clauses: string[]): string[] {
+  const times = clauses.map((clause) => readWhen(dropRuledOut(clause).text));
+  const namesATime = times.map(({ days, slots }) => days.length > 0 || slots.length > 0);
+  const isCorrection = (i: number) => {
+    const before = namesATime.lastIndexOf(true, i - 1);
+    if (i === 0 || !namesATime[i] || before < 0) return false;
+    // "Tomorrow, no, Monday" and "Monday evening, sorry, morning": one word between the two is enough.
+    const between = clauses.slice(before + 1, i);
+    return between.some((clause) => ONLY_A_NO.test(clause)) || [...between, clauses[i]!].some((clause) => CHANGED_THEIR_MIND.test(clause));
+  };
+  const last = clauses.findLastIndex((_, i) => isCorrection(i));
+  const only = last >= 0 && times[last]!.days.length === 0 ? "slots" : "all";
+  const hasAWish = clauses.some((clause, i) => namesATime[i] && !ASKS_WHY.test(clause));
+  return clauses.map((clause, i) => {
+    if (ASKS_WHY.test(clause) && hasAWish) return readWhen(clause).text;
+    return i < last ? readWhen(clause, only).text : clause;
+  });
+}
+
+const CHANGED_THEIR_MIND = new RegExp(
+  `^ (?:(?:no|oh|sorry|but|and|wait|hmm|ok|nahi|arre|are) )*(?:${anyOf(`actually, rather, i mean, i meant, make it, make that, wait, scratch that, on second thought, on second thoughts, oops, better make it, matlab, mera matlab, balki,
+    असल में, बल्कि, मेरा मतलब, मतलब, இல்ல இல்ல, sorry sorry, nahi nahi, नहीं नहीं, no no`)}) `,
+  "u",
+);
+const ONLY_A_NO = new RegExp(`^ (?:${anyOf("no, nope, nah, sorry, oops, nahi, nahin, nhi, nai, नहीं, नही, இல்ல, இல்லை, illa, illai")}) $`, "u");
+const ASKS_WHY = new RegExp(`^ (?:(?:but|and|par, lekin) )?(?:${anyOf("why, kyun, kyu, kyon, क्यों, लेकिन क्यों, ஏன்")}) `, "u");
+
 /** Takes out the days and times that do not suit the customer: "not tomorrow", "subah main nahi le paungi". */
 export function dropRuledOut(clause: string): { text: string; refused: Time[] } {
   const refused: Time[] = [];
@@ -238,8 +274,8 @@ export function dropRuledOut(clause: string): { text: string; refused: Time[] } 
   const text = RULED_OUT.reduce(
     (left, words) =>
       left.replace(words, (match) => {
-        const { day, slot } = readWhen(` ${match} `);
-        refused.push({ day, slot });
+        const { day, slot, days } = readWhen(` ${match} `);
+        refused.push({ day, slot }, ...days.slice(1).map((other) => ({ day: other, slot: null })));
         return gapFor(match);
       }),
     from,
@@ -259,7 +295,7 @@ interface Found<T> {
   at: number;
 }
 
-export function readWhen(said: string): When {
+export function readWhen(said: string, only: "all" | "slots" = "all"): When {
   let text = said;
   const days: Found<DayRef>[] = [];
   const slots: Found<Slot | "any">[] = [];
@@ -273,12 +309,12 @@ export function readWhen(said: string): When {
     });
   };
 
-  for (const [words, meaning] of DATE_PATTERNS) take(days, words, meaning);
+  if (only === "all") for (const [words, meaning] of DATE_PATTERNS) take(days, words, meaning);
   // "This evening" and "tonight" are a day and a slot in one.
   for (const { 1: slot, index } of text.matchAll(/(?<= )(?:this (morning|afternoon|evening)|tonight|tonite|2nite)(?= )/gu)) {
     slots.push({ is: (slot as Slot | undefined) ?? "evening", at: index });
   }
-  for (const [day, words] of DAYS) take(days, words, () => day);
+  if (only === "all") for (const [day, words] of DAYS) take(days, words, () => day);
   for (const [slot, words] of SLOTS) take(slots, words, () => slot);
 
   // "Morning, around 10": the word says it already. The hour only counts when there is no word.
@@ -294,7 +330,8 @@ export function readWhen(said: string): When {
   take(byTheClock, CLOCK, ([before, hour, half, until]) => at(hour!, half!, Boolean(until) || isUntil(before)));
   take(byTheClock, BARE_CLOCK, ([before, hour]) => at(hour!, "", isUntil(before)));
   take(byTheClock, CLOCK_WITHOUT_BAJE, ([hour, until]) => at(hour!, "", Boolean(until)));
-  if (slots.length === 0) slots.push(...byTheClock);
+  // "Any time after 5" is the evening.
+  if (slots.every(({ is }) => is === "any")) slots.push(...byTheClock);
 
   return { ...choose(days, slots, said), text, days: days.map(({ is }) => is), slots: slots.map(({ is }) => is) };
 }

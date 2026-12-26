@@ -75,6 +75,8 @@ export function tidy(heard: Reading, { softYes = false, beginsWithOk = false } =
 
   // "I want" is part of many wishes. Only without another one does it mean "I want the parcel".
   if (has("return", "discount", "pay_online", "human", "received")) says.delete("deliver");
+  // "I have already paid online": over is over, and no wish.
+  if (has("has_paid")) for (const say of ["pay_online", "pay_cash", "no_cash"] as const) says.delete(say);
   if (has("pay_online")) says.delete("no_cash");
   // "When will it come?" and "Why did nobody come?" are questions, not a yes or a no.
   if (has("question") && !hasDetails) for (const say of ["deliver", "no"] as const) says.delete(say);

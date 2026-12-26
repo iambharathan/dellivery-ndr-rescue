@@ -192,6 +192,7 @@ const RULES: [name: string, rule: (turn: Turn) => Ruling | null][] = [
   ["customer said STOP", stopMessages],
   ["wrong number", stayDiscreet],
   ["parcel is going back", explainReturn],
+  ["says they have paid", alreadyPaid],
   ["customer agreed", agree],
   ["customer already has it", alreadyReceived],
   ["customer needs time", waitForThem],
@@ -291,6 +292,11 @@ function explainReturn(turn: Turn) {
   // Somebody who changes their mind now needs a person: the TMS would book it, but no courier has it.
   const wantsIt = wantsDelivery(turn) || Boolean(turn.reading.address);
   return say(turn, [{ say: "returning_already" }], { status: wantsIt ? "needs_human" : turn.status });
+}
+
+/** For us it is cash on delivery. Somebody has to look up their payment. But after our link, "I have paid" is no news. */
+function alreadyPaid(turn: Turn) {
+  return has(turn, "has_paid") && turn.facts.isCod ? handOver(turn) : null;
 }
 
 /**

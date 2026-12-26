@@ -124,12 +124,14 @@ const AFTER_IT = [
   /^(.+?)\s*(?:அருகில்|அருகே|எதிரில்|எதிரே|பின்புறம்|பின்னால்|பக்கத்தில்|பக்கத்துல)\s*(.*)$/u,
   /^(.+?)\s+(?:pakkathula|pakathula|pakkathil|edhirla|ethirla|edhiril|ethiril|arugil)(?:\s+(?:irukku|iruku|dhan|than))*\s*(.*)$/iu,
   /^(?!.*(?:வர|மதிய|மாலை|காலை|சாயங்கால|மணி))(.+?)\s+(?:பின்னாடி|முன்னாடி|எதிர்ல|எதிரில|பக்கத்தில|கிட்ட)(?![\p{L}\p{M}])\s*(.*)$/u,
+  // "பிள்ளையார் கோவில் பக்கம்". But "இந்த பக்கம்" is only "around here".
+  /^(?!.*(?:வர|மதிய|மாலை|காலை|சாயங்கால|மணி|இந்த|அந்த|எந்த|எங்க|நம்ம))(.+?)\s+பக்கம்()$/u,
 ];
 /** "There is an SBI ATM nearby", "paas mein SBI ATM hai", "பக்கத்துல Hanuman temple இருக்கு": nearby what? Their home. */
 const NEARBY = [
-  /^(?:there\s+is\s+|there['’]s\s+|we\s+have\s+)?(?:an?\s+|the\s+)?(.+?)\s+(?:(?:is\s+)?(?:near\s?by|close\s?by|next\s+door|around\s+the\s+corner)|is\s+right\s+there)$/iu,
+  /^(?:there\s+is\s+|there['’]s\s+|we\s+have\s+)?(?:an?\s+|the\s+)?(.+?)\s+(?:(?:is\s+)?(?:near\s?by|close\s?by|next\s+door|around\s+the\s+corner)|is\s+right\s+(?:there|below|downstairs|outside|opposite|behind))$/iu,
   // Only after "there is": "the boy was behind" and "leave it right there" name no landmark.
-  /^(?:there\s+is|there['’]s|we\s+have)\s+(?:an?\s+|the\s+)?(.+?)\s+(?:right\s+there|(?:(?:right|just)\s+)?(?:opposite|behind|in\s+front|across\s+the\s+(?:road|street)))$/iu,
+  /^(?:there\s+is|there['’]s|we\s+have)\s+(?:an?\s+|the\s+)?(.+?)\s+(?:right\s+there|(?:(?:right|just)\s+)?(?:opposite|behind|below|downstairs|in\s+front|across\s+the\s+(?:road|street)))$/iu,
   /^(?:(?:mere|hamare|humare|yahan|yaha|bilkul|ekdum|aas)\s+)*(?:paas|pas|pass|bagal|side|samne|saamne|piche|peeche|najdeek|nazdeek)\s+(?:(?:mein|me|main|hi|ek)\s+)*(.+?)\s+(?:hai|h|padta\s+hai|bhi\s+hai)$/iu,
   /^(?:ek\s+)?(.+?)\s+(?:hai|h)\s+(?:(?:mere|hamare|humare|ghar|ke|yahan|yaha|bilkul|ekdum|aas)\s+)*(?:paas|pas|pass|bagal|side|samne|saamne|piche|peeche|najdeek|nazdeek)(?:\s+(?:mein|me|main|hi))*$/iu,
   /^(?:(?:मेरे|हमारे|यहां|यहाँ|बिल्कुल|आस)\s+)*(?:पास|बगल|सामने|पीछे|नजदीक|नज़दीक)\s+(?:(?:में|ही|एक)\s+)*(.+?)\s+(?:है|पड़ता\s+है|भी\s+है)$/u,
@@ -199,7 +201,7 @@ function takeLandmark(piece: string): { landmark: string; before: string } | nul
   const after = itself.match(BEFORE_IT)?.[2] ?? itself; // "Landmark: opposite DAV School"
   if (after) {
     // "There is an SBI ATM near my house": the landmark comes first.
-    return MY_HOME.test(clean(after)) ? named(before.replace(/^there(?:\s+is|['’]s)\s+(?:an?\s+)?/i, "")) : named(after, before);
+    return MY_HOME.test(clean(after)) ? named(before.replace(/^there(?:\s+is|['’]s)\s+(?:an?\s+)?/i, "").replace(/\s+(?:right|just)$/i, "")) : named(after, before);
   }
   for (const words of AFTER_IT) {
     const [, place = "", more = ""] = piece.match(words) ?? [];
@@ -293,9 +295,9 @@ const YES_IN_FRONT = new RegExp(
 );
 
 const THE_WORD_ADDRESS = "(?:address|adress|addres|addr|pata|पता|एड्रेस|முகவரி|அட்ரஸ்)(?![\\p{L}\\p{M}])";
-/** "Address mein galti hai": a sentence about the address, and no part of it. */
+/** "Address mein galti hai", "पता बदल गया है", "அட்ரஸ் மாறிடுச்சு": a sentence about the address, and no part of it. */
 const TELLS_ABOUT_IT = new RegExp(
-  `(?<![\\p{L}\\p{M}])${THE_WORD_ADDRESS}\\s+(?:mein|me|mai|ka|ki|ke|ko|has|had|was|got|not|nahi|bhi|to|toh|thoda|में|का|की|के|को|भी|तो|नहीं|थोड़ा|கொஞ்சம்)(?![\\p{L}\\p{M}])`,
+  `(?<![\\p{L}\\p{M}])${THE_WORD_ADDRESS}\\s+(?:மா(?:றி|த்தி|ற்றி)|(?:mein|me|mai|ka|ki|ke|ko|has|had|was|got|not|nahi|bhi|to|toh|thoda|badal|change|changed|में|का|की|के|को|भी|तो|नहीं|थोड़ा|बदल|चेंज|கொஞ்சம்)(?![\\p{L}\\p{M}]))`,
   "iu",
 );
 /** "Naya address likh lo: ...", "note down my address ...", "landmark SBI ATM add kar do". */
@@ -311,15 +313,18 @@ const LANDMARK_NOTE_IT = new RegExp(
   "giu",
 );
 
+/** "Change my address to ...", "address has changed to ...", "address badal ke ... kar do". */
+const CHANGED_TO = "(?:(?:has|have)\\s+)?(?:been\\s+)?changed\\s+to|to|(?:badal|change\\s+kar)\\s*(?:ke|kar)|(?:बदल|चेंज\\s+कर)\\s*(?:के|कर)";
 /** "My correct address is ...", "It is ...", "Please deliver to ...": the way into an address. */
 const LEAD_IN = new RegExp(
   [
-    `^(?:[\\p{L}\\p{M}']+\\s+){0,4}?${THE_WORD_ADDRESS}(?:\\s*(?:is|hai|ye|yeh|है|यह|இது|${NOTE_IT}|:|-|=))*\\s*`,
+    `^(?:[\\p{L}\\p{M}']+\\s+){0,4}?${THE_WORD_ADDRESS}(?:\\s*(?:is|hai|ye|yeh|है|यह|இது|${NOTE_IT}|${CHANGED_TO}|:|-|=))*\\s*`,
+    "^(?:i|we)(?:['’]ve)?\\s+(?:(?:have|had|just|recently|now)\\s+)*(?:moved|shifted|relocated)\\s+to\\s+",
     "^(?:actually\\s+)?(?:(?:it|this|that)\\s+(?:is|should\\s+be|must\\s+be)|its|it['’]s|yeh\\s+hai|ye\\s+hai|यह\\s+है|இது)\\s+",
     "^(?:mera|meri|mere|hamara|hamare|humara|मेरा|मेरी|मेरे|हमारा|हमारे|என்|என்னோட|எங்க|எங்கள்)\\s+(?=.*\\d)",
     "^(?:and|aur|और|மற்றும்)\\s+",
     "^(?:enga|en|எங்க|என்)\\s+(?:veedu|veetu|வீடு)\\s+",
-    "^(?:the\\s+)?(?:correct|right|new|full)(?:\\s+one)?\\s*(?:is|:|-)\\s*",
+    "^(?:(?:the|my|our)\\s+)?(?:correct|right|new|full)(?:\\s+(?:one|house|home|flat|place|office))?\\s*(?:is(?:\\s+at)?|:|-)\\s*",
     "^(?:my|our)\\s+(?:house|flat|home|place|office|building)\\s+is\\s+(?:at|in|on)\\s+",
     "^(?:my|our|the)\\s+(?:house|flat|door|plot|home)\\s+(?:(?:no|number)\\.?\\s*)?(?:is|should\\s+be|:|-)\\s*(?=.*\\d)",
     "^(?:house|flat|door|plot)\\s+(?:no|number)\\.?\\s+(?:is|should\\s+be)\\s+(?=.*\\d)",
@@ -360,7 +365,7 @@ const A_REMARK = new RegExp(
 );
 
 /** "Address galat tha: Flat 302", "Deliver to my office instead: 5th Floor ...". But not "house no: 45". */
-const UP_TO_THE_COLON = /^(?=[^:\d]*(?:address|adress|addr|pata|right|correct|sahi|write|note|likh|deliver|send|bhej|instead|new one|here|yahan|yaha|लिख|எழுதி|पता|एड्रेस|सही|भेज|यहां|यहाँ|முகவரி|அட்ரஸ்|சரியான|அனுப்பு|டெலிவரி|இங்க))(?![^:]*(?:house|flat|door|plot|no\.?|number|मकान|फ्लैट|नंबर)\s*:)[^:\d]{1,60}:\s*(?=\S)/iu;
+const UP_TO_THE_COLON = /^(?=[^:\d]*(?:address|adress|addr|pata|right|correct|sahi|write|note|likh|deliver|send|bhej|instead|new one|here|yahan|yaha|लिख|எழுதி|पता|एड्रेस|सही|भेज|यहां|यहाँ|முகவரி|அட்ரஸ்|சரியான|அனுப்பு|டெலிவரி|இங்க|new\s+(?:house|home|flat|place)|nay[ae]\s+ghar|नय[ाे]\s+घर|नए\s+घर|புது|புதிய))(?![^:]*(?:house|flat|door|plot|no\.?|number|मकान|फ्लैट|नंबर)\s*:)[^:\d]{1,60}:\s*(?=\S)/iu;
 
 /** "Now B-204", "ab B-204": they have moved. But "AB 12" is a block. */
 const SINCE_THEY_MOVED = /^(?:[Nn]ow|[Cc]urrently|[Aa]b|[Aa]bhi|अब|अभी|இப்போ|இப்போது|இப்ப)\s+(?=\S)/u;
@@ -374,9 +379,9 @@ export function withoutLeadIn(piece: string): string {
   return clean(place);
 }
 
-/** "Hum log Plot 9, Shivaji Colony mein rehte hain", "... Extension-ல இருக்கோம்": the end of that sentence. */
+/** "Hum log Plot 9, Shivaji Colony mein rehte hain", "... mein shift ho gaye hain", "... Extension-ல இருக்கோம்": the end of that sentence. */
 const I_LIVE_THERE =
-  /(?:\s+(?:mein|me|main|में|pe|par|पर))?\s+(?:reh\w*|rah\w*|रह[\p{L}\p{M}]*)(?:\s+(?:hai|hain|hu|hun|hoon|है|हैं|हूं|हूँ|हु))?$|[-\s]*(?:ல|லே|இல்|யில்)?\s+(?:இருக்கோம்|இருக்கேன்|இருக்கிறேன்|இருக்கிறோம்|வசிக்கிறேன்|வசிக்கிறோம்)$|\s+(?:la|le|il)\s+iru\w+$/iu;
+  /(?:\s+(?:mein|me|main|में|pe|par|पर|पे))?\s+(?:shift|शिफ्ट)\s+(?:ho|हो|kar|कर)(?:\s+[\p{L}\p{M}]+){0,3}$|\s+(?:kar\s+(?:do|dijiye|dena)|कर\s+(?:दो|दीजिए|देना))$|(?:க்கு)?\s+(?:மாறி|ஷிப்ட்|ஷிஃப்ட்)[\p{L}\p{M}]*(?:\s+[\p{L}\p{M}]+)?$|(?:\s+(?:mein|me|main|में|pe|par|पर))?\s+(?:reh\w*|rah\w*|रह[\p{L}\p{M}]*)(?:\s+(?:hai|hain|hu|hun|hoon|है|हैं|हूं|हूँ|हु))?$|[-\s]*(?:ல|லே|இல்|யில்)?\s+(?:இருக்கோம்|இருக்கேன்|இருக்கிறேன்|இருக்கிறோம்|வசிக்கிறேன்|வசிக்கிறோம்)$|\s+(?:la|le|il)\s+iru\w+$/iu;
 
 /** "Sorry", "sahi hai, bas": no name of a street among them. "Bas" is no sentence word, because of the bas stand. */
 const isSmallTalk = (words: string) => findMeaning(words).unread.every((word) => SENTENCE_WORDS.has(word) || /^(?:bas|sirf|only|just|mattum|बस|सिर्फ)$/.test(word));

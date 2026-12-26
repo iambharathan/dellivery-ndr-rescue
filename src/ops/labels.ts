@@ -118,6 +118,7 @@ const HEARD: Record<Say, string> = {
   change_payment: "wants to pay in another way",
   no_landmark: "says there is no landmark",
   old_address: "wants the old address",
+  has_paid: "says they have paid",
   not_yet: "will tell us later",
   deliver: "wants the parcel",
   return: "wants to send it back",

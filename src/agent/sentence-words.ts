@@ -24,11 +24,12 @@ const LIST = `
   probably surely sure soon later earlier early quickly immediately asap properly correctly clearly easily exactly
   obviously seriously finally recently currently whose whom whichever than such else like cannot wont doesnt isnt arent
   wasnt werent havent hasnt hadnt wouldnt couldnt shouldnt lemme gonna wanna gotta boy guy guys customer problem issue
+  ive weve youve theyve
   mistakenly reason info details detail thing things question label sticker invoice app gps wife husband daughter
   neighbour neighbours neighbor neighbors watchman write writes writing written wrote
   locked blocked flooded narrow missing allowed allowing far same
   msg msgs mssg messages sms texts notification notifications reminder nope nah dnt dont didnt cancelled
-  add added adding note mention include included including wrong incorrect mistake
+  add added adding note mention include included including wrong incorrect incomplete mistake
 
   batao batata batati bataya bataye bataunga batana bataiye bol bolo bole bolta bolna boliye dekh dekho dekhta dekhiye
   ruk ruko rukiye rukna samajh samjho samjha samjhe puch pucho pucha poocho poocha puchiye milta milte milega mila milna
@@ -38,7 +39,7 @@ const LIST = `
   karke rakho rakha rakhna thoda thodi likha likhi likhe zyada jyada kam bahut bohot hamesha kabhi aksar kisi kisko kisne usko usse unko
   unhe unse isko isse khud dono log logon ladka ladke bachche shayad zaroor jarur zarur bilkul problem dikkat aisa aise
   waisa jaisa kaise kaisa kyunki kyonki isliye warna matlab baaki poora dhoondh dhundh padosi biwi pati beti mummy
-  band khula khuli kharab galat wahi
+  band khula khuli kharab galat adhura adhoora wahi
   mt ni nhi nahin naa zarurat jarurat zaroorat jaroorat jarurt zarurt bta btao btana btata btati btaya btaunga btaungi
   bataungi bataoonga puchke puchkar poochke poochkar puchke pucch poochna puchna puchh sochke sochkar sochna krna krdo kro krke krdena skta skti
   skte rha rhi rhe rhunga rhungi
@@ -50,7 +51,7 @@ const LIST = `
   थोडा थोडी ज्यादा कम बहुत हमेशा कभी किसी किसको किसने उसको उसे उससे उनको उन्हें उनसे इसको इससे अपना अपने अपनी खुद दोनों
   लोग लोगों लडका लडके बच्चे शायद जरूर बिल्कुल बिलकुल समस्या दिक्कत ऐसा ऐसे वैसा जैसा कैसे कैसा क्योंकि इसलिए ताकि वरना
   मतलब बाकी पूरा पडोसी पत्नी पति बेटा बेटी मम्मी बॉय लिखा
-  बंद खुला खुली खराब गलत वही
+  बंद खुला खुली खराब गलत अधूरा वही
   नी नहि मना जरुरत बताऊंगी बताउंगा बताउंगी बताती पूछ पूछके पूछकर पूछना पूछूंगा पूछूंगी सोचकर सोचके सोचना हु हुं मैसेज मेसेज मेसज संदेश
 
   சொல் சொல்லு சொல்லுங்க சொல்லுங்கள் சொல்றேன் சொன்னேன் சொன்ன சொன்னாங்க சொல்ல தெரியும் தெரியாது தெரியல தெரியுமா தெரிஞ்ச

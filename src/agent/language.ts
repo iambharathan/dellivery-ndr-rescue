@@ -46,7 +46,7 @@ const TANGLISH = words(`
 export function detectLanguage(text: string): Language | null {
   if (/\p{Script=Tamil}/u.test(text)) return "ta";
   if (/\p{Script=Devanagari}/u.test(text)) return "hi";
-  const said = text.toLowerCase().replace(/['’]/g, "").match(/[a-z]+/g) ?? [];
+  const said = text.toLowerCase().replace(/['’]/g, "").replace(/\bthank (?:you|u)\b/g, "").match(/[a-z]+/g) ?? [];
   if (said.some((word) => TANGLISH.has(word))) return "ta";
   // Hinglish speakers mix in English all the time. English speakers never say "bhej do".
   if (said.some((word) => HINGLISH.has(word))) return "hinglish";
