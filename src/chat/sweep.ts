@@ -29,7 +29,7 @@ export async function sweepHook(
   const startedAt = Date.now();
   // Counted from the start, so the time that one step does not need is there for the next.
   const withinSeconds = (seconds: number) => ({ deadline: startedAt + seconds * 1000 });
-  const settled = (await settleDue(deps, withinSeconds(25))).length;
+  const settled = await settleDue(deps, withinSeconds(25));
   const reported = await reportSettled(deps, withinSeconds(30));
   const silenced = await endOptedOutChats(deps.db);
   const released = await releaseLeftChats(deps);

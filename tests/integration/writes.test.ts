@@ -9,7 +9,7 @@ import { idempotencyKey } from "@/writes/intent";
 import { settle, settleDue } from "@/writes/settle";
 import type { Fault } from "../../fake-tms/faults";
 import { deliveryDates, nextSunday } from "../support/dates";
-import { createWorld, FAST, warmUp, type World } from "../support/world";
+import { createWorld, warmUp, type World } from "../support/world";
 
 const [day1, day2] = deliveryDates(2) as [string, string];
 const book = (date: string, slot: "morning" | "afternoon" | "evening"): WriteIntent => ({
@@ -203,9 +203,9 @@ describe("when our server dies", () => {
     const parcel = await world.parcel();
     await world.request(parcel, book(day1, "evening"));
 
-    expect(await sweep(world)).toEqual([]); // Too early: whoever saved it is probably sending it.
+    expect(await sweep(world)).toBe(0); // Too early: whoever saved it is probably sending it.
     await world.minutesLater();
-    expect(await sweep(world)).toMatchObject([{ status: "confirmed" }]);
+    expect(await sweep(world)).toBe(1);
     expect(world.bookings(parcel)).toBe(1);
   });
 
@@ -224,6 +224,44 @@ describe("when our server dies", () => {
 
     expect(world.bookings(healthy)).toBe(1);
     expect(await world.writes(stuck)).toMatchObject([{ status: "unknown", errorCode: "TIMEOUT" }]);
+  });
+
+  it("does not let one failing parcel use up the calls of the others", async () => {
+    const world = await createWorld({ limit: { windowMs: 1e12, interactive: 6, background: 6 } });
+    const [failing, healthy] = [await world.parcel(), await world.parcel()];
+    await world.request(failing, book(day1, "evening"));
+    await world.request(healthy, book(day1, "evening"));
+    world.tms.faults.next("POST", new RegExp(failing.awb), "error_before", 1_000);
+    await world.minutesLater();
+    await firstInLine(world, failing);
+
+    await sweep(world);
+
+    expect(world.bookings(healthy)).toBe(1);
+    expect(await world.writes(failing)).toMatchObject([{ status: "unknown", errorCode: "INTERNAL", sends: 1 }]);
+  });
+
+  it("lets the oldest change decide when a parcel is due, and then sends all of them in order", async () => {
+    const world = await createWorld();
+    const parcel = await world.parcel();
+    await world.request(parcel, { action: "prepaid" });
+    await world.request(parcel, book(day1, "evening"));
+    world.tms.faults.next("POST", /payment-mode/, "error_before", 1_000);
+    await world.minutesLater();
+    expect(await sweep(world)).toBe(0);
+    const callsSoFar = world.tms.requests.length;
+
+    // The booking has waited long enough, but the payment before it has just had its try.
+    await sweep(world);
+    expect(world.tms.requests).toHaveLength(callsSoFar);
+
+    world.tms.faults.clear();
+    await world.minutesLater();
+    expect(await sweep(world)).toBe(2);
+    expect(await world.writes(parcel)).toMatchObject([
+      { action: "prepaid", status: "confirmed" },
+      { action: "reattempt", status: "confirmed" },
+    ]);
   });
 
   it("does not let one broken write stop the sweep", async () => {
@@ -248,13 +286,15 @@ describe("when our server dies", () => {
     expect(write!.nextTryAt.getTime()).toBeGreaterThan(Date.now()); // It went to the back of the line.
   });
 
-  it("does not call a person for a change that has had no turn yet", async () => {
+  it.each([0, 1])("does not call a person for a change that got no turn in this round (sent %i times before)", async (sends) => {
     // The job stood still for a night. Now many changes wait, and only one may go out in this window.
     const world = await createWorld({ limit: { windowMs: 1e12, interactive: 1, background: 1 } });
     const [first, second] = [await world.parcel(), await world.parcel()];
     await world.request(first, book(day1, "evening"));
     await world.request(second, book(day1, "evening"));
     await world.db.update(tmsWrites).set({ createdAt: sql`now() - interval '7 hours'` });
+    const status = sends ? "unknown" : "pending";
+    await world.db.update(tmsWrites).set({ sends, status }).where(eq(tmsWrites.shipmentId, second.id));
     await world.minutesLater();
     await firstInLine(world, first);
 
@@ -262,8 +302,8 @@ describe("when our server dies", () => {
 
     expect(world.bookings(first)).toBe(1);
     const [write] = await world.writes(second);
-    expect(write).toMatchObject({ status: "pending", sends: 0 });
-    expect(write!.nextTryAt.getTime() - Date.now()).toBeLessThan(31_000);
+    expect(write).toMatchObject({ status, sends });
+    expect(write!.nextTryAt.getTime()).toBeLessThan(Date.now()); // It keeps its place in the line.
   });
 
   it("serves the one that has waited longest first", async () => {
@@ -296,7 +336,8 @@ describe("when our server dies", () => {
     expect((await world.writes(parcel))[0]).toMatchObject({ status: "unknown", sends: 1 });
 
     await world.minutesLater();
-    expect(await sweep(world)).toMatchObject([{ status: "confirmed", confirmedVia: "read_back", sends: 1 }]);
+    expect(await sweep(world)).toBe(1);
+    expect(await world.writes(parcel)).toMatchObject([{ status: "confirmed", confirmedVia: "read_back", sends: 1 }]);
     expect(world.bookings(parcel)).toBe(1);
   });
 
@@ -381,7 +422,7 @@ describe("when the TMS is down for longer than we can wait", () => {
     world.tms.faults.clear();
     await world.minutesLater();
     const jobDeps = { db: world.db, tmsFor: async () => world.client() };
-    expect(await settleDue(jobDeps, { deadline: Date.now() + 20_000 })).toMatchObject([{ status: "confirmed" }]);
+    expect(await settleDue(jobDeps, { deadline: Date.now() + 20_000 })).toBe(1);
     expect(world.bookings(parcel)).toBe(1);
   });
 
@@ -474,7 +515,7 @@ describe("when the TMS says no", () => {
     const request = await world.request(parcel, book(day1, "evening"));
     if (request.kind !== "saved") throw new Error(request.kind);
     const revoked = await ensureTenant(world.db, { apiKey: "revoked", kind: "own", name: "revoked key" });
-    const tms = tmsFor(world.db, revoked, "interactive", { baseUrl: world.baseUrl, timing: FAST });
+    const tms = tmsFor(world.db, revoked, "interactive", world.tmsSettings);
 
     expect(await settle({ ...world.deps, tms }, request.write)).toMatchObject({
       status: "needs_human",

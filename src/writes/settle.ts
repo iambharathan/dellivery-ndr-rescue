@@ -46,20 +46,24 @@ export async function settle(
 
     // Changes to one parcel go out in order, so this may first settle an earlier one.
     const next = await claimNext(deps.db, write.shipmentId, deadline);
-    if (next) outOfTime = (await sendUntilCertain(deps, next, deadline)) === "out_of_time";
+    if (next) outOfTime = (await sendUntilCertain(deps, next, { deadline, tries: TRIES_IN_A_ROW })) === "out_of_time";
     // Another worker has it. Wait for their result instead of sending our own.
     else await sleep(Math.min(200, Math.max(0, deadline - Date.now())));
   }
 }
 
 /**
- * The background sweep: finishes writes whose worker died or ran out of time.
- * `tmsFor` builds the client for the tenant that owns the write.
+ * The background sweep: finishes writes whose worker died or ran out of time, one parcel after the other.
+ *
+ * Nobody waits for the answer here, and the next round is only a minute away. So a change gets one try, and then it is
+ * the next parcel's turn. One that fails every time cannot hold up the others.
+ *
+ * `tmsFor` builds the client for the tenant that owns the write. Returns how many writes came to an end.
  */
 export async function settleDue(
   deps: Omit<SettleDeps, "tms"> & { tmsFor: (tenantId: string) => Promise<TmsClient> },
   { deadline, limit = 50, shareMs = SWEEP_SHARE_MS }: { deadline: number; limit?: number; shareMs?: number },
-): Promise<TmsWrite[]> {
+): Promise<number> {
   const due = await deps.db
     .select()
     .from(tmsWrites)
@@ -68,39 +72,54 @@ export async function settleDue(
         inArray(tmsWrites.status, [...WAITING]),
         sql`${tmsWrites.nextTryAt} <= now()`,
         sql`(${tmsWrites.leaseUntil} is null or ${tmsWrites.leaseUntil} < now())`,
+        // Changes to one parcel go out in order, so its oldest one decides when it is due.
+        sql`not exists (
+          select from tms_writes earlier
+          where earlier.shipment_id = ${tmsWrites.shipmentId} and earlier.seq < ${tmsWrites.seq}
+            and earlier.status in ('pending', 'unknown'))`,
       ),
     )
     // Longest overdue first. One that keeps failing moves back in the line each time.
     .orderBy(tmsWrites.nextTryAt)
     .limit(limit);
 
-  const results: TmsWrite[] = [];
+  let settled = 0;
   for (const write of due) {
     if (Date.now() >= deadline) break;
     try {
       const tms = await deps.tmsFor(write.tenantId);
-      results.push(await settle({ ...deps, tms }, write, { deadline: Math.min(deadline, Date.now() + shareMs) }));
+      settled += await settleParcel({ ...deps, tms }, write.shipmentId, Math.min(deadline, Date.now() + shareMs));
     } catch (error) {
       // Our own fault, such as a stored API key we cannot decrypt. It must not stop the other writes.
       log.error("write.sweep_failed", { write_id: write.id, key: write.idempotencyKey, error });
       await postpone(deps.db, write, "SWEEP_FAILED");
     }
   }
-  return results;
+  return settled;
+}
+
+/** Sends the open changes of one parcel in order, until one of them gets no clear answer. */
+async function settleParcel(deps: SettleDeps, shipmentId: string, deadline: number): Promise<number> {
+  for (let settled = 0; ; settled++) {
+    const next = Date.now() < deadline ? await claimNext(deps.db, shipmentId, deadline) : null;
+    if (!next || (await sendUntilCertain(deps, next, { deadline, tries: 1 })) === "out_of_time") return settled;
+  }
 }
 
 /** The heart of the promise "one confirmation, one booking". */
 async function sendUntilCertain(
   { db, tms, backoff = { baseMs: 250, maxMs: 8_000 } }: SettleDeps,
   write: ClaimedWrite,
-  deadline: number,
+  { deadline, tries }: { deadline: number; tries: number },
 ): Promise<"settled" | "out_of_time"> {
   const intent = writeIntent.parse(write.payload);
-  let wasSent = write.sends > 0;
-  let mayHaveArrived = wasSent;
+  let mayHaveArrived = write.sends > 0;
+  let hadItsTurn = false;
   let lastProblem = write.errorCode ?? NO_TIME_LEFT;
-  const remember = ({ detail }: TmsNoAnswer) => {
-    if (detail !== NO_TIME_LEFT) lastProblem = detail;
+  const remember = ({ detail, mayHaveArrived: wasAsked }: TmsNoAnswer) => {
+    hadItsTurn ||= wasAsked;
+    // Our own limits, no time and no calls left, must not hide what the TMS has done.
+    if (wasAsked || lastProblem === NO_TIME_LEFT) lastProblem = detail;
   };
 
   for (let attempt = 1; ; attempt++) {
@@ -113,21 +132,18 @@ async function sendUntilCertain(
         if (error instanceof TmsNoAnswer) {
           // Not even looking gets an answer, so the TMS is down or our time is up.
           remember(error);
-          return postpone(db, write, lastProblem, wasSent);
+          return postpone(db, write, lastProblem, hadItsTurn);
         }
         if (!(error instanceof TmsRejected)) throw error;
       }
     }
-    if (attempt > TRIES_IN_A_ROW || Date.now() >= deadline) return postpone(db, write, lastProblem, wasSent);
+    if (attempt > tries || Date.now() >= deadline) return postpone(db, write, lastProblem, hadItsTurn);
 
     try {
       const { parcel, replayed } = await tms.write(write.awb, intent, {
         idempotencyKey: write.idempotencyKey,
         deadline,
-        beforeSend: () => {
-          wasSent = true;
-          return markSent(db, write.id);
-        },
+        beforeSend: () => markSent(db, write.id),
       });
       // The TMS says OK to a reused key without doing anything, so check that it did what we asked.
       if (parcel.awb === write.awb && isInPlace(parcel, intent)) {
@@ -146,7 +162,7 @@ async function sendUntilCertain(
       mayHaveArrived ||= error.mayHaveArrived;
       remember(error);
       const waitMs = backoffMs(attempt, backoff.baseMs, backoff.maxMs);
-      if (Date.now() + waitMs >= deadline) return postpone(db, write, lastProblem, wasSent);
+      if (Date.now() + waitMs >= deadline) return postpone(db, write, lastProblem, hadItsTurn);
       await sleep(waitMs);
     }
   }
@@ -287,24 +303,27 @@ async function stop(
 }
 
 /**
- * Out of time. Leave it for the background sweep, a little later each time.
+ * No clear answer in this round. Leave it for the background sweep, a little later each time.
  *
- * After a long break many changes wait, and only 20 calls may go out in a minute. A change that had no turn yet
- * was never sent. That says nothing about the TMS, so no person has to look.
+ * Many changes may wait, and only 20 calls may go out in a minute. So a change can end a round without a turn. That
+ * says nothing about the TMS: the change keeps its place in the line, and no person has to look.
  */
-async function postpone(db: Db, write: TmsWrite, detail: string, wasTried = true): Promise<"settled" | "out_of_time"> {
+async function postpone(db: Db, write: TmsWrite, detail: string, hadItsTurn = true): Promise<"settled" | "out_of_time"> {
   const ageMs = Date.now() - write.createdAt.getTime();
-  if (wasTried && ageMs > GIVE_UP_AFTER_MS) return stop(db, write, "needs_human", "NO_ANSWER");
+  if (hadItsTurn && ageMs > GIVE_UP_AFTER_MS) return stop(db, write, "needs_human", "NO_ANSWER");
 
   // The longer it has been waiting, the longer until the next try: 30 seconds at first, 10 minutes at most.
-  const waitMs = wasTried ? Math.min(600_000, Math.max(30_000, ageMs / 2)) : 30_000;
+  const waitMs = Math.min(600_000, Math.max(30_000, ageMs / 2));
+  const nextTryAt = hadItsTurn
+    ? sql`now() + ${waitMs} * interval '1 millisecond'`
+    : sql`least(${tmsWrites.nextTryAt}, now() + interval '30 seconds')`;
   await db.transaction(async (tx) => {
     const postponed = await tx
       .update(tmsWrites)
       .set({
         leaseUntil: null,
         errorCode: detail,
-        nextTryAt: sql`now() + ${waitMs} * interval '1 millisecond'`,
+        nextTryAt,
       })
       .where(stillWaiting(write.id))
       .returning({ id: tmsWrites.id });
