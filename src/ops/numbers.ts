@@ -13,6 +13,7 @@ import type { Conversation } from "@/db/schema";
  *   replied     the customer has written back
  *   resolved    the TMS has confirmed a new delivery slot or a return, because of this chat
  *   rescued     the TMS has confirmed a new delivery slot. If the customer changes their mind, the last word counts
+ *   sent, ai    what has cost money in all these chats, see cost.ts
  */
 
 const seconds = z.coerce.number().nullable();
@@ -32,6 +33,10 @@ const row = z.object({
   /** Contacted within 30 minutes of the failed attempt, out of `timed`. */
   in_time: z.coerce.number(),
   timed: z.coerce.number(),
+  /** Messages that we have sent, and messages that the AI model has read for us, with their price in US dollars. */
+  sent: z.coerce.number(),
+  ai_calls: z.coerce.number(),
+  ai_usd: z.coerce.number(),
 });
 export type Numbers = Omit<z.infer<typeof row>, "reason" | "language" | "brand">;
 
@@ -53,8 +58,12 @@ export async function countNumbers(
         min(c.created_at) as contacted_at,
         (array_agg(c.channel order by c.created_at desc))[1] as channel,
         (array_agg(c.language order by c.created_at desc))[1] as language,
-        bool_or(exists (select from messages m where m.conversation_id = c.id and m.sender = 'customer')) as has_replied
+        bool_or(exists (select from messages m where m.conversation_id = c.id and m.sender = 'customer')) as has_replied,
+        sum((select count(*) from messages m where m.conversation_id = c.id and m.sender <> 'customer')) as sent,
+        sum(ai.calls) as ai_calls,
+        sum(ai.usd) as ai_usd
       from conversations c
+      cross join lateral (select count(*) as calls, coalesce(sum(cost_usd), 0) as usd from ai_calls a where a.conversation_id = c.id) ai
       where exists (select from messages m where m.conversation_id = c.id and m.sender = 'agent')
       group by c.ndr_event_id, c.shipment_id
     ),
@@ -93,7 +102,10 @@ export async function countNumbers(
       percentile_cont(0.5) within group (order by extract(epoch from settled_at - clock_starts)) filter (where action is not null) as to_resolve,
       percentile_cont(0.5) within group (order by extract(epoch from contacted_at - clock_starts)) filter (where channel <> 'eval') as to_contact,
       count(*) filter (where channel <> 'eval' and contacted_at - clock_starts <= interval '30 minutes') as in_time,
-      count(*) filter (where channel <> 'eval') as timed
+      count(*) filter (where channel <> 'eval') as timed,
+      coalesce(sum(sent), 0) as sent,
+      coalesce(sum(ai_calls), 0) as ai_calls,
+      coalesce(sum(ai_usd), 0) as ai_usd
     from failures
     group by grouping sets ((), (reason), (language), (brand))
     order by contacted desc, reason, language, brand`);

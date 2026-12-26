@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { changeAsDesk, takeOver } from "@/chat/desk";
-import { conversations, ndrEvents, tenants, tmsWrites } from "@/db/schema";
+import { aiCalls, conversations, ndrEvents, tenants, tmsWrites } from "@/db/schema";
+import { costOf, costPerRescue } from "@/ops/cost";
 import { countNumbers, percent } from "@/ops/numbers";
 import { createChatWorld, type TestChat } from "../support/chat";
 
@@ -141,6 +142,40 @@ describe("the numbers for the head of operations", () => {
     await takeOver(chatDeps, meera, helped.conversationId);
     await changeAsDesk(chatDeps, meera, helped.conversationId, { action: "reattempt", date: "2026-12-26", slot: "evening" });
     expect((await countNumbers(db)).total).toMatchObject({ resolved: 2, rescued: 2, by_agent: 1 });
+  });
+
+  it("say what it cost: every message that we sent and that the AI read, paid for by those who are rescued", async () => {
+    const { db, tenant, start, startAgain } = await createNumbers();
+    const rescued = await start(parcel("boAt", "en"), "web");
+    await rescued.say("yes");
+    const { id: messageId } = (await rescued.messages()).find(({ sender }) => sender === "customer")!;
+    await db.insert(aiCalls).values({
+      tenantId: tenant.id,
+      conversationId: rescued.conversationId,
+      messageId,
+      model: "test",
+      prompt: "yes",
+      outcome: "answered",
+      inputTokens: 500,
+      cachedTokens: 0,
+      outputTokens: 20,
+      costUsd: 0.0001,
+      latencyMs: 900,
+    });
+    // This one never answers, and we have written twice, because the chat was started again.
+    const silent = await start(parcel("Wakefit", "en"), "web");
+    await startAgain(silent.awb, "web");
+
+    const { total, by } = await countNumbers(db);
+    // Two messages for the parcel that is rescued, and two for the other one.
+    expect(total).toMatchObject({ contacted: 2, rescued: 1, sent: 4, ai_calls: 1 });
+    expect(total.ai_usd).toBeCloseTo(0.0001);
+    // ₹0.115 for a message and ₹93 for a dollar, see src/lib/env.ts.
+    expect(costOf(total).messages).toBeCloseTo(0.46);
+    expect(costPerRescue(total)).toBeCloseTo(0.46 + 0.0093);
+    const [boAt, wakefit] = ["boAt", "Wakefit"].map((brand) => by.brand.find(({ name }) => name === brand)!);
+    expect(costPerRescue(boAt!)).toBeCloseTo(0.23 + 0.0093);
+    expect(costPerRescue(wakefit!)).toBeNull();
   });
 
   it("can look at the last days only", async () => {
