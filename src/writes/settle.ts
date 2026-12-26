@@ -96,7 +96,8 @@ async function sendUntilCertain(
   deadline: number,
 ): Promise<"settled" | "out_of_time"> {
   const intent = writeIntent.parse(write.payload);
-  let mayHaveArrived = write.sends > 0;
+  let wasSent = write.sends > 0;
+  let mayHaveArrived = wasSent;
   let lastProblem = write.errorCode ?? NO_TIME_LEFT;
   const remember = ({ detail }: TmsNoAnswer) => {
     if (detail !== NO_TIME_LEFT) lastProblem = detail;
@@ -114,13 +115,16 @@ async function sendUntilCertain(
         else if (!(error instanceof TmsRejected)) throw error;
       }
     }
-    if (Date.now() >= deadline) return postpone(db, write, lastProblem);
+    if (Date.now() >= deadline) return postpone(db, write, lastProblem, wasSent);
 
     try {
       const { parcel, replayed } = await tms.write(write.awb, intent, {
         idempotencyKey: write.idempotencyKey,
         deadline,
-        beforeSend: () => markSent(db, write.id),
+        beforeSend: () => {
+          wasSent = true;
+          return markSent(db, write.id);
+        },
       });
       // The TMS says OK to a reused key without doing anything, so check that it did what we asked.
       if (parcel.awb === write.awb && isInPlace(parcel, intent)) {
@@ -139,7 +143,7 @@ async function sendUntilCertain(
       mayHaveArrived ||= error.mayHaveArrived;
       remember(error);
       const waitMs = backoffMs(attempt, backoff.baseMs, backoff.maxMs);
-      if (Date.now() + waitMs >= deadline) return postpone(db, write, lastProblem);
+      if (Date.now() + waitMs >= deadline) return postpone(db, write, lastProblem, wasSent);
       await sleep(waitMs);
     }
   }
@@ -279,13 +283,18 @@ async function stop(
   return "settled";
 }
 
-/** Out of time. Leave it for the background sweep, a little later each time. */
-async function postpone(db: Db, write: TmsWrite, detail: string): Promise<"settled" | "out_of_time"> {
+/**
+ * Out of time. Leave it for the background sweep, a little later each time.
+ *
+ * After a long break many changes wait, and only 20 calls may go out in a minute. A change that had no turn yet
+ * was never sent. That says nothing about the TMS, so no person has to look.
+ */
+async function postpone(db: Db, write: TmsWrite, detail: string, wasTried = true): Promise<"settled" | "out_of_time"> {
   const ageMs = Date.now() - write.createdAt.getTime();
-  if (ageMs > GIVE_UP_AFTER_MS) return stop(db, write, "needs_human", "NO_ANSWER");
+  if (wasTried && ageMs > GIVE_UP_AFTER_MS) return stop(db, write, "needs_human", "NO_ANSWER");
 
   // The longer it has been waiting, the longer until the next try: 30 seconds at first, 10 minutes at most.
-  const waitMs = Math.min(600_000, Math.max(30_000, ageMs / 2));
+  const waitMs = wasTried ? Math.min(600_000, Math.max(30_000, ageMs / 2)) : 30_000;
   await db.transaction(async (tx) => {
     const postponed = await tx
       .update(tmsWrites)
@@ -306,7 +315,7 @@ async function postpone(db: Db, write: TmsWrite, detail: string): Promise<"settl
         shipmentId: write.shipmentId,
         kind: "write.unconfirmed",
         actor: "tms",
-        summary: `${describe(write)}: no clear answer from the TMS yet, still trying`,
+        summary: `${describe(write)}: not confirmed by the TMS yet, still trying`,
         data: { write_id: write.id, action: write.action, detail },
       });
     }

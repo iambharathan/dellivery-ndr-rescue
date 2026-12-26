@@ -247,6 +247,24 @@ describe("when our server dies", () => {
     expect(write!.nextTryAt.getTime()).toBeGreaterThan(Date.now()); // It went to the back of the line.
   });
 
+  it("does not call a person for a change that has had no turn yet", async () => {
+    // The job stood still for a night. Now many changes wait, and only one may go out in this window.
+    const world = await createWorld({ limit: { windowMs: 1e12, interactive: 1, background: 1 } });
+    const [first, second] = [await world.parcel(), await world.parcel()];
+    await world.request(first, book(day1, "evening"));
+    await world.request(second, book(day1, "evening"));
+    await world.db.update(tmsWrites).set({ createdAt: sql`now() - interval '7 hours'` });
+    await world.minutesLater();
+    await firstInLine(world, first);
+
+    await sweep(world, { shareMs: 300 });
+
+    expect(world.bookings(first)).toBe(1);
+    const [write] = await world.writes(second);
+    expect(write).toMatchObject({ status: "pending", sends: 0 });
+    expect(write!.nextTryAt.getTime() - Date.now()).toBeLessThan(31_000);
+  });
+
   it("serves the one that has waited longest first", async () => {
     const world = await createWorld();
     const [earlier, later] = [await world.parcel(), await world.parcel()];
