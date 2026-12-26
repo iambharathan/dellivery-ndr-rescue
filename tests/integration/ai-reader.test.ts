@@ -119,7 +119,7 @@ describe("when the AI does not help", () => {
     ["does not answer in time", "hang"],
     ["is down", { status: 500, code: "server_error" }],
     ["does not accept our key", { status: 401, code: "invalid_api_key" }],
-    ["has no credit left", { status: 429, code: "insufficient_quota" }],
+    ["has no credit left", { status: 429, code: "credit_balance_exhausted" }],
   ])("%s: the rules go on alone, and the customer gets an answer", async (_, behaviour) => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const chat = await chatWithAi(() => behaviour);

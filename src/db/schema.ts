@@ -327,6 +327,9 @@ export const messages = pgTable(
   ],
 ).enableRLS();
 
+/** The outcome while we leave the AI alone after a failure: nothing was sent, and nothing was paid. */
+export const PAUSED = "paused";
+
 /**
  * Every call to the AI model: what it was shown, what it said and what it cost. The prompt is the masked
  * one, so this table is also the proof of what has left our server.
@@ -391,6 +394,18 @@ export const pincodes = pgTable("pincodes", {
   serviceable: boolean("serviceable").notNull(),
   checkedAt: at("checked_at").notNull().defaultNow(),
 }).enableRLS();
+
+/** When the background job has run, and what it did. If the last row is old, nobody new is contacted. */
+export const jobRuns = pgTable(
+  "job_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    tookMs: integer("took_ms").notNull(),
+    done: jsonb("done").$type<Record<string, number>>().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("job_runs_at").on(t.at)],
+).enableRLS();
 
 /** People who may open the console. */
 export const opsUsers = pgTable("ops_users", {

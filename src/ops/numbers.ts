@@ -63,7 +63,9 @@ export async function countNumbers(
         sum(ai.calls) as ai_calls,
         sum(ai.usd) as ai_usd
       from conversations c
-      cross join lateral (select count(*) as calls, coalesce(sum(cost_usd), 0) as usd from ai_calls a where a.conversation_id = c.id) ai
+      cross join lateral (
+        select count(*) filter (where outcome = 'answered') as calls, coalesce(sum(cost_usd), 0) as usd from ai_calls a where a.conversation_id = c.id
+      ) ai
       where exists (select from messages m where m.conversation_id = c.id and m.sender = 'agent')
       group by c.ndr_event_id, c.shipment_id
     ),

@@ -149,7 +149,7 @@ describe("the numbers for the head of operations", () => {
     const rescued = await start(parcel("boAt", "en"), "web");
     await rescued.say("yes");
     const { id: messageId } = (await rescued.messages()).find(({ sender }) => sender === "customer")!;
-    await db.insert(aiCalls).values({
+    const call = {
       tenantId: tenant.id,
       conversationId: rescued.conversationId,
       messageId,
@@ -161,7 +161,9 @@ describe("the numbers for the head of operations", () => {
       outputTokens: 20,
       costUsd: 0.0001,
       latencyMs: 900,
-    });
+    };
+    // The second one never reached the AI, so the AI has read one message.
+    await db.insert(aiCalls).values([call, { ...call, outcome: "paused", inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0 }]);
     // This one never answers, and we have written twice, because the chat was started again.
     const silent = await start(parcel("Wakefit", "en"), "web");
     await startAgain(silent.awb, "web");

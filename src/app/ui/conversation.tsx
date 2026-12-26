@@ -1,7 +1,7 @@
+import { PAUSED, type AiCall } from "@/db/schema";
 import { istDate, istTime, shortDay } from "@/lib/ist";
 import { heard, SENDERS } from "@/ops/labels";
 import type { StoryEntry } from "@/ops/story";
-import type { AiCall } from "@/db/schema";
 import { DOTS, toneOf } from "./tone";
 
 /** The chat as the customer sees it, and next to it what the customer does not see: why the agent said what it said. */
@@ -78,6 +78,9 @@ export function Understood({ message: { trace } }: { message: Message }) {
 
 /** Legal asked for this one: proof that no phone number, name or address has left our server. */
 export function WhatTheAiSaw({ call }: { call: AiCall }) {
+  if (call.outcome === PAUSED) {
+    return <p className="px-1 text-xs leading-5 text-muted">The AI had just failed, so it was not asked. The rules decided alone.</p>;
+  }
   return (
     <details className="px-1 text-xs leading-5 text-muted">
       <summary className="w-fit cursor-pointer underline underline-offset-4 hover:text-ink">What the AI saw</summary>

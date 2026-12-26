@@ -1,6 +1,7 @@
 import OpenAI, { APIError, AuthenticationError, PermissionDeniedError } from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { Question } from "@/agent/state";
+import { PAUSED } from "@/db/schema";
 import type { Masked } from "./mask";
 import { answerForm, describeTurn, INSTRUCTIONS, type Answer } from "./prompt";
 
@@ -37,6 +38,8 @@ const TRIES_AFTER_THE_FIRST = 1;
 /** After a failure we leave the model alone for a while. Without a valid key or credit, for longer. */
 const PAUSE_MS = 30_000;
 const LONG_PAUSE_MS = 5 * 60_000;
+/** The first is what an empty account really answers (26 December 2026), the second what the documentation says. */
+const NO_CREDIT = ["credit_balance_exhausted", "insufficient_quota"];
 
 export function openAi({
   apiKey,
@@ -58,7 +61,7 @@ export function openAi({
     const prompt = describeTurn(masked, question);
     const started = Date.now();
     const none = { model, prompt, answer: null, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costUsd: 0 };
-    if (started < pausedUntil) return { ...none, outcome: "paused", latencyMs: 0 };
+    if (started < pausedUntil) return { ...none, outcome: PAUSED, latencyMs: 0 };
     try {
       const response = await client.responses.parse({
         model,
@@ -94,7 +97,7 @@ export function openAi({
       const needsSomebody =
         error instanceof AuthenticationError ||
         error instanceof PermissionDeniedError ||
-        (error instanceof APIError && error.code === "insufficient_quota");
+        (error instanceof APIError && NO_CREDIT.includes(error.code ?? ""));
       pausedUntil = Date.now() + (needsSomebody ? LONG_PAUSE_MS : PAUSE_MS);
       return { ...none, outcome: nameOf(error), latencyMs: Date.now() - started };
     }

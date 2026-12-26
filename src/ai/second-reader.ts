@@ -1,8 +1,8 @@
-import { count, eq, gte, sql } from "drizzle-orm";
+import { and, count, eq, gte, ne, sql } from "drizzle-orm";
 import type { SecondReading } from "@/agent/combine";
 import { askedPart, type Question } from "@/agent/state";
 import type { Db } from "@/db/client";
-import { aiCalls } from "@/db/schema";
+import { aiCalls, PAUSED } from "@/db/schema";
 import { log } from "@/lib/log";
 import { mask } from "./mask";
 import type { AskModel } from "./model";
@@ -57,6 +57,6 @@ async function callsToday(db: Db, tenantId: string): Promise<{ all: number; ofTe
   const [row] = await db
     .select({ all: count(), ofTenant: sql<number>`(count(*) filter (where ${eq(aiCalls.tenantId, tenantId)}))::int` })
     .from(aiCalls)
-    .where(gte(aiCalls.at, sql`now() - interval '24 hours'`));
+    .where(and(gte(aiCalls.at, sql`now() - interval '24 hours'`), ne(aiCalls.outcome, PAUSED)));
   return row!;
 }
