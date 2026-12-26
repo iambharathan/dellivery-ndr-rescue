@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { receiveMessage, startConversation } from "@/chat/converse";
 import { timelineEvents } from "@/db/schema";
 import { heard } from "@/ops/labels";
+import { TRIES_IN_A_ROW } from "@/tms/client";
 import { createChatWorld } from "../support/chat";
 import { warmUp } from "../support/world";
 
@@ -118,6 +119,19 @@ describe("one yes, one booking", () => {
       address: { line1: "Flat 302, Shanti Apartments", landmark: "SBI ATM", city: "Bengaluru", pincode: "560038" },
       next_attempt: { date: "2026-12-26", slot: "evening" },
     });
+  });
+
+  it("does not try the second change when the first one is stuck", async () => {
+    const world = await createChatWorld();
+    const chat = await world.start({ reason_code: "ADDRESS_ISSUE" });
+    await chat.say(`${ADDRESS}. Come tomorrow evening`);
+    world.tms.faults.next("POST", /shipments/, "error_before", 1_000);
+
+    expect(await chat.say("Yes, correct", { withinMs: 60_000 })).toContain("has not confirmed it yet");
+
+    const sent = world.tms.requests.flatMap(({ method, path }) => (method === "POST" ? [path.split("/").at(-1)] : []));
+    expect(sent).toEqual(Array(TRIES_IN_A_ROW).fill("address"));
+    expect(chat.bookings()).toBe(0);
   });
 
   it("does not send the courier when the new address was refused", async () => {

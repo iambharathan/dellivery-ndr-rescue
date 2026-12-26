@@ -119,7 +119,10 @@ async function outcomesOf(deps: ChatDeps, chat: Conversation, accepted: Accepted
       outcomes.push({ change, status: refused ? "rejected" : "confirmed", code: refused });
       continue;
     }
-    const { status, errorCode } = await settle({ ...deps, tms }, { id: writeId, shipmentId: chat.shipmentId }, { deadline });
+    // Changes to one parcel go out in order. Behind one that is stuck, the next can only wait.
+    const isStuck = outcomes.some((outcome) => outcome.status === "waiting");
+    const patience = { deadline: isStuck ? Date.now() : deadline };
+    const { status, errorCode } = await settle({ ...deps, tms }, { id: writeId, shipmentId: chat.shipmentId }, patience);
     outcomes.push({ change, status: status === "pending" || status === "unknown" ? "waiting" : status, code: errorCode });
   }
   return outcomes;

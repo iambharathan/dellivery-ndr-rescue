@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TRIES_IN_A_ROW } from "@/tms/client";
 import { TmsNoAnswer, TmsRejected } from "@/tms/errors";
 import { deliveryDates } from "../support/dates";
 import { createWorld, FAST } from "../support/world";
@@ -24,15 +25,35 @@ describe("reading from the TMS", () => {
     ]);
   });
 
-  it("gives up at the deadline, not after a fixed number of tries", async () => {
+  it("gives up at the deadline", async () => {
     const world = await createWorld({ ndrs: 1 });
-    world.tms.faults.randomly(1, { error_before: 1 });
+    world.tms.faults.randomly(1, { hang_before: 1 });
     const startedAt = Date.now();
 
-    const reading = world.client().listOpenNdrs(1, { deadline: startedAt + 500 });
+    const reading = world.client().listOpenNdrs(1, { deadline: startedAt + 700 });
 
     await expect(reading).rejects.toBeInstanceOf(TmsNoAnswer);
     expect(Date.now() - startedAt).toBeLessThan(FAST.budgetMs / 2);
+    expect((await world.calls()).length).toBeLessThan(TRIES_IN_A_ROW);
+  });
+
+  it("gives up after ten tries, however much time is left", async () => {
+    const world = await createWorld({ ndrs: 1 });
+    world.tms.faults.randomly(1, { error_before: 1 });
+
+    const reading = world.client().listOpenNdrs(1, { deadline: Date.now() + 60_000 });
+
+    await expect(reading).rejects.toMatchObject({ detail: "INTERNAL", mayHaveArrived: true });
+    expect(await world.calls()).toHaveLength(TRIES_IN_A_ROW);
+  });
+
+  it("does not count it as a try when the TMS only asks us to slow down", async () => {
+    const world = await createWorld({ ndrs: 1 });
+    world.tms.faults.next("GET", /ndr/, "error_before", TRIES_IN_A_ROW - 1);
+    world.tms.faults.next("GET", /ndr/, "turned_away");
+
+    expect((await world.client().listOpenNdrs(1)).ndrs).toHaveLength(1);
+    expect(await world.calls()).toHaveLength(TRIES_IN_A_ROW + 1);
   });
 
   it("does not retry a clear no", async () => {

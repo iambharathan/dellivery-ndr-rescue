@@ -3,7 +3,7 @@ import type { Db } from "@/db/client";
 import { shipments, timelineEvents, tmsWrites, type TmsWrite } from "@/db/schema";
 import { log } from "@/lib/log";
 import { backoffMs, sleep } from "@/lib/sleep";
-import { DEFAULT_TIMING, NO_TIME_LEFT, type TmsClient } from "@/tms/client";
+import { DEFAULT_TIMING, NO_TIME_LEFT, TRIES_IN_A_ROW, type TmsClient } from "@/tms/client";
 import { TmsNoAnswer, TmsRejected } from "@/tms/errors";
 import { writeIntent, type ParcelState } from "@/tms/types";
 import { describe, isInPlace, parcelColumns } from "./intent";
@@ -29,8 +29,8 @@ type ClaimedWrite = TmsWrite & { awb: string };
 /**
  * Step 2 of every change in the TMS: send it, and find out for certain what happened.
  *
- * Returns the write as it stands at the deadline. If it is still open, nothing is lost: the
- * background sweep (`settleDue`) carries on with the same key.
+ * Returns the write as it stands at the deadline, or after ten tries without a clear answer. If it is still open,
+ * nothing is lost: the background sweep (`settleDue`) carries on with the same key.
  */
 export async function settle(
   deps: SettleDeps,
@@ -110,12 +110,15 @@ async function sendUntilCertain(
         const seen = await tms.getParcel(write.awb, { deadline });
         if (isInPlace(seen, intent)) return confirm(db, write, seen, "read_back");
       } catch (error) {
-        // Even looking got no answer. Sending again is still safe, because the TMS knows our key.
-        if (error instanceof TmsNoAnswer) remember(error);
-        else if (!(error instanceof TmsRejected)) throw error;
+        if (error instanceof TmsNoAnswer) {
+          // Not even looking gets an answer, so the TMS is down or our time is up.
+          remember(error);
+          return postpone(db, write, lastProblem, wasSent);
+        }
+        if (!(error instanceof TmsRejected)) throw error;
       }
     }
-    if (Date.now() >= deadline) return postpone(db, write, lastProblem, wasSent);
+    if (attempt > TRIES_IN_A_ROW || Date.now() >= deadline) return postpone(db, write, lastProblem, wasSent);
 
     try {
       const { parcel, replayed } = await tms.write(write.awb, intent, {

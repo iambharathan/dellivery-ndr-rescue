@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { shipments, tmsWrites, type Shipment } from "@/db/schema";
+import { TRIES_IN_A_ROW } from "@/tms/client";
 import { TmsNoAnswer, TmsRejected } from "@/tms/errors";
 import { ensureTenant, tmsFor } from "@/tms/tenants";
 import type { WriteIntent } from "@/tms/types";
@@ -363,6 +364,50 @@ describe("when the TMS is down for longer than we can wait", () => {
       "write.unconfirmed",
       "write.confirmed",
     ]);
+  });
+
+  it("stops after ten tries: the customer hears the truth, and other parcels get their calls", async () => {
+    const world = await createWorld();
+    const parcel = await world.parcel();
+    const request = await world.request(parcel, book(day1, "evening"));
+    if (request.kind !== "saved") throw new Error(request.kind);
+    // What the real sandbox did for hours on 26 December: a 500 for every change, while reading worked.
+    world.tms.faults.randomly(1, { error_before: 1 }, { onlyWrites: true });
+
+    const write = await settle(world.deps, request.write, { deadline: Date.now() + 60_000 });
+    expect(write).toMatchObject({ status: "unknown", errorCode: "INTERNAL", sends: TRIES_IN_A_ROW, leaseUntil: null });
+
+    // As soon as the TMS works again, the background job brings it to an end.
+    world.tms.faults.clear();
+    await world.minutesLater();
+    const jobDeps = { db: world.db, tmsFor: async () => world.client() };
+    expect(await settleDue(jobDeps, { deadline: Date.now() + 20_000 })).toMatchObject([{ status: "confirmed" }]);
+    expect(world.bookings(parcel)).toBe(1);
+  });
+
+  it("looks one last time before it says that the TMS has not confirmed", async () => {
+    const world = await createWorld();
+    const parcel = await world.parcel();
+    world.tms.faults.next("POST", REATTEMPT, "error_before", TRIES_IN_A_ROW - 1);
+    world.tms.faults.next("POST", REATTEMPT, "error_after");
+
+    const write = await confirmed(world, parcel, book(day1, "evening"));
+
+    expect(write).toMatchObject({ status: "confirmed", confirmedVia: "read_back", sends: TRIES_IN_A_ROW });
+    expect(world.bookings(parcel)).toBe(1);
+  });
+
+  it("stops at once when not even looking works", async () => {
+    const world = await createWorld();
+    const parcel = await world.parcel();
+    const request = await world.request(parcel, book(day1, "evening"));
+    if (request.kind !== "saved") throw new Error(request.kind);
+    world.tms.faults.randomly(1, { error_before: 1 });
+
+    const write = await settle(world.deps, request.write, { deadline: Date.now() + 60_000 });
+
+    expect(write).toMatchObject({ status: "unknown", errorCode: "INTERNAL", sends: 1, leaseUntil: null });
+    expect(world.tms.requests.filter(({ method }) => method === "GET")).toHaveLength(TRIES_IN_A_ROW);
   });
 
   it("asks a person after six hours without an answer", async () => {

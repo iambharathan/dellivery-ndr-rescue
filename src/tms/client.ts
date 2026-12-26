@@ -32,6 +32,13 @@ export const DEFAULT_TIMING: TmsTiming = {
   budgetMs: 90_000,
 };
 
+/**
+ * So many unclear answers in a row mean that the TMS is down, and not that we had bad luck: even a TMS that fails
+ * every second call gets there only once in a thousand times. Then we stop. The customer is waiting for the truth,
+ * and every try takes one of the 30 calls a minute that all parcels share. The background job goes on later.
+ */
+export const TRIES_IN_A_ROW = 10;
+
 /** One HTTP call, as recorded for the timeline and the page "Health". It never holds a body. */
 export interface TmsCall {
   method: string;
@@ -117,7 +124,7 @@ function writeBody(intent: WriteIntent): unknown {
 /**
  * The only code that talks to the TMS.
  *
- * Reads are retried here until the deadline. A write that gets no clear answer is NOT retried here:
+ * Reads are retried here, ten times or until the deadline. A write that gets no clear answer is NOT retried here:
  * it may have worked, so the caller (src/writes/settle.ts) must look at the parcel first.
  */
 export class TmsClient {
@@ -230,6 +237,7 @@ export class TmsClient {
     { deadline = Date.now() + this.timing.budgetMs }: CallOptions = {},
   ): Promise<{ value: T; replayed: boolean }> {
     let lastProblem = NO_TIME_LEFT;
+    let unanswered = 0;
     for (let attempt = 1; ; attempt++) {
       const waitedMs = await this.options.limiter.take(deadline);
       if (deadline - Date.now() < this.timing.minReplyMs) throw new TmsNoAnswer(lastProblem, attempt > 1);
@@ -262,8 +270,9 @@ export class TmsClient {
         case "no_answer": {
           if (request.method === "POST" && !request.isRepeatable) throw new TmsNoAnswer(answer.detail, true);
           lastProblem = answer.detail;
-          const waitMs = backoffMs(attempt, this.timing.backoffBaseMs, this.timing.backoffMaxMs);
-          if (Date.now() + waitMs >= deadline) throw new TmsNoAnswer(lastProblem, true);
+          unanswered += 1;
+          const waitMs = backoffMs(unanswered, this.timing.backoffBaseMs, this.timing.backoffMaxMs);
+          if (unanswered >= TRIES_IN_A_ROW || Date.now() + waitMs >= deadline) throw new TmsNoAnswer(lastProblem, true);
           await sleep(waitMs);
         }
       }
