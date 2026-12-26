@@ -35,7 +35,7 @@ A judge that always says yes would also give 300 of 300. So [we test the judge](
 
 | Test | Result |
 | --- | --- |
-| On a Monday, a Friday and a Saturday, because the agent must work around the Sunday. With the rules alone, and with the AI | 300 of 300 each time |
+| On a Monday, a Friday and a Saturday, because the agent must work around the Sunday. With the rules alone, and with the AI | 300 of 300 each time, but for one run with the AI: 299. [What went wrong](#when-the-ai-says-yes-too-easily) |
 | While our fake TMS loses 40% of its replies to writes | 300 of 300, every change made once |
 | With each of the eight remarks that couriers write in the client's data, because the remark decides what the agent asks first | 2,400 of 2,400 |
 | 36 of them, nine kinds of chat in four languages, through the two test hooks on both real sandboxes at the same time. With the rules alone | 72 of 72 |
@@ -93,7 +93,40 @@ Now a yes inside a question is no yes, "I will confirm" means later, and "if" is
 
 **An address like a form.** "House no: 45, Street: MG Road, Landmark: SBI ATM". Of 26 such messages 13 were right, because the labels ended up in the street. Now 24 are. In the other two nobody can tell which part is the landmark, so the agent asks for one. [A test](../tests/unit/addresses.test.ts) keeps all these addresses.
 
+**An address in pieces.** In a chat, few people write their whole address at once. They send "Flat 302", then "MG Road", and when we read it back, "no, it's Flat 303". So we wrote 24 chats in which the address comes in pieces, and 36 corrections of an address that the customer has just seen, in all four languages. We wrote them after the repair and before we ran them:
+
+| The rules alone | Version before | First run | Today |
+| --- | --- | --- | --- |
+| The address comes in pieces | 4 of 24 | 14 of 24 | 24 of 24 |
+| One part of it is corrected | 14 of 36 | 18 of 36 | 31 of 36 |
+
+- **The version before** put a new flat in front of the old street, also when the customer had moved to another city. It never asked for a missing house number. And after "sorry, Flat 16" the street was gone. The customer always saw the result before saying yes, but it was wrong.
+- **The five others today,** such as "you wrote 5 but it is 15": the agent asks again, and saves nothing. The AI understands four of them.
+- **One repair first went too far.** It took "put it there" for a landmark called "put it". We noticed it with 179 sentences that hold a word like "there", "building" or "landmark" and are no address. Two odd ones are still taken for one, and five in the version before.
+
 All of this is repaired and tested on every change, so 88% is the honest number, and not the 100% of today.
+
+## When the AI says yes too easily
+
+All the address tests above ran without the AI. On 26 December we ran them with it for the first time, and then the sample chats again. That cost less than three cents, and showed two mistakes that no free test had found.
+
+**A yes that hid a correction.** Names and numbers are hidden from the AI. Of "It's Brigade Road, not MG Road" it sees "[W1] Road, not [W2] Road", and it can take that for a yes. In 5 of 76 corrections it did, and the agent would have saved the old address. Now the AI's yes is not enough for an address, see [how far we trust it](agent.md#the-two-readers).
+
+**A "sorry" in the street.** Of "Sorry, 641012" in Tamil it saw "[W1], [N1]", and wrote the sorry into the street. This was one of the 300 sample chats, and in earlier runs it had gone well: the model does not answer the same way every time. Now it is not asked when the rules know every word beside a pincode, and a few everyday words are no street.
+
+A model that is right nearly every time is hard to test. So we also play the worst one we can think of. It costs nothing, and it is wrong every time:
+
+| | Version before | Today |
+| --- | --- | --- |
+| An AI that says yes to everything. In how many of 120 corrections and objections is the old address saved? | 105 | 1 |
+| An AI that takes every hidden word for a street. In how many of 46 answers like "oops, 641012" does the address stay clean? | 7 | 45 |
+| The real AI on 78 new messages: corrections, "the landmark is wrong", times beside an address | 48 right, 1 harmful | 73 right, 0 harmful |
+
+- **The new messages** were written before their first run. That gave 62 right and 0 harmful, and then we repaired 11 more. In the other five the agent asks again.
+- **The one that is left** is "who gave you this address". The real AI did not take it for a yes.
+- **Nobody has to say yes twice because of this.** Of the 514 honest ways to say yes, the new rules stop none.
+
+[A test](../tests/unit/address-pieces.test.ts) plays both bad AIs on every change.
 
 ## Single messages that it had never seen
 
@@ -123,7 +156,7 @@ An exam counts once. After each one we repaired what it had shown, so the same m
 | | Price | The 300 sample chats, with the AI |
 | --- | --- | --- |
 | A message to the customer | ₹0.115, the WhatsApp price in India | 799 messages: ₹91.89 |
-| A message that the AI reads | about ₹0.006, less than one paisa | 83 messages: ₹0.51 |
+| A message that the AI reads | about ₹0.006, less than one paisa | 71 messages: ₹0.42 |
 | **For each of the 97 booked deliveries** | | **₹0.95** |
 
 - **The limit pays for 86 messages.** So a rescue stays under ₹10 as long as we send fewer than 86 messages for each one. The agent sends about three in a chat, and one reminder.

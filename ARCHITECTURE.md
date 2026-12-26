@@ -254,6 +254,7 @@ It may be called twice at the same time, or not at all for a while. Every chat a
 | The TMS did it, but the reply is lost | We find the change on the parcel and confirm it |
 | The TMS says no | Changes that were waiting behind it stop as well. After a failed address fix, a booking would send the courier to the wrong door. The customer gets a new question |
 | The 30 calls of this minute are used up | We wait for the next minute. Background work may use only 20 of them, so a customer comes first |
+| The AI misreads a message | It can only tick boxes, and the customer reads every change before it is made. Where a wrong yes would do harm, its yes alone does not count: for a return, and for an address when our rules have heard something against it. [We test this](docs/accuracy.md#when-the-ai-says-yes-too-easily) with an AI that is wrong every time |
 | The AI is down, unsure, or has no credit | The rules go on alone and ask again more often. After a failure we leave the AI alone for 30 seconds, without credit for five minutes |
 | Our server dies in the middle | What it had for itself is free again after a while, and the job continues |
 | The customer has no connection | The phone shows "not sent". A tap sends the same message with the same id again |

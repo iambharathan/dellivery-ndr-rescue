@@ -62,7 +62,7 @@ A yes-word alone is no yes either. "How do I confirm?" asks, "I will confirm" me
 
 ## The two readers
 
-The rules know the words people use most, in four languages. They are free, instant and always give the same answer. In the 300 sample chats they needed help with 83 of 499 messages.
+The rules know the words people use most, in four languages. They are free, instant and always give the same answer. In the 300 sample chats they needed help with 71 of 499 messages.
 
 The AI model (OpenAI `gpt-6-luna`) reads the rest. How far do we trust it?
 
@@ -71,6 +71,7 @@ The AI model (OpenAI `gpt-6-luna`) reads the rest. How far do we trust it?
 | STOP | Counts as soon as the rules hear it. The AI is not even asked, so nothing can overrule it |
 | Sending a parcel back | Cannot be undone. Both readers must have heard it, and no word may have been hidden from the AI. Otherwise the agent asks again |
 | Every other change | Is read back to the customer first, with the exact date or address |
+| "Yes" to an address that we have read back | Not enough alone. Names and numbers are hidden from the AI, so it can hear a yes in "It's Brigade Road, not MG Road". What the rules have heard against the address stays, and the agent asks again when a number or a place word is left that nobody has read. [Why](accuracy.md#when-the-ai-says-yes-too-easily) |
 | "I am not sure" | The model may say so. Then the rules go on alone |
 | No answer, an error, no credit left | The rules go on alone. It gets six seconds and one more try, and after a failure we leave it alone for a while |
 | The bill | At most 3,000 calls a day, for everybody together, because the site is public |
@@ -143,6 +144,11 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | "Not in the morning, tomorrow evening please" | The refused time is no wish. It can never be booked, even if the AI reads it as one |
 | "Not tomorrow", and two messages later "in the evening" | Remembers it: offers Monday evening. A refused time comes back only when the customer names it, or when no other is left |
 | "The address is right, but I will not be home then" | Keeps the address and asks for another day |
+| "Flat 302", and nothing else | Asks for what is still missing, one thing at a time: the street, the pincode, a landmark. If the courier missed only the house number, it keeps the street on the parcel |
+| "No, it's Flat 303", when they see the address | Changes only the flat, and shows the address again |
+| "The landmark is wrong" | Asks only for the landmark, and keeps the rest. When the street or two parts are wrong, it asks for the whole address |
+| "Sorry, my mistake, 560034" | Takes the pincode. The words beside it never end up in the street |
+| A street in another city | Needs its own pincode. The city always follows the pincode, so the two can never contradict each other |
 | "There is no landmark here" | Goes on without one, and does not ask for it again |
 | "I will ask my mother and tell you" | "Take your time". The question stays open |
 | Wants a discount or a refund | Says that it cannot give one, then goes back to the delivery |
