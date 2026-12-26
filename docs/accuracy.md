@@ -6,20 +6,24 @@
 | --- | --- | --- |
 | Is anything broken? | The client's 300 sample chats | 300 of 300 |
 | Does a whole chat end well when people write in their own words? | 169 customers, played by a second AI model | 162 of 169 (96%) |
+| And when the AI is switched off? | 289 chats that we wrote ourselves | 255 of 289 (88%) |
 | Does it understand messages it has never seen? | 451 single messages, a quarter of them written to trick us | 411 of 451 (91%) |
-| Did it ever change something that nobody wanted? | All 469 chats above | 0 times |
+| Did it ever change something that nobody wanted? | The 469 chats with the AI | 0 times |
+| | The 289 chats without it | [12 times](#with-the-ai-switched-off) |
 
 A rescue costs about **₹1**, and the limit is ₹10. See [what a rescue costs](#what-a-rescue-costs).
 
 The console shows the same results on the page "Accuracy", with the seven chats that went wrong to read.
 
-## Why three tests
+## Why so many tests
 
 **The sample chats are not an exam.** We read them while we wrote the rules, and they have only 140 different sentences. They show that nothing is broken, and they run on every change.
 
 **Single messages show how well it reads.** But a customer does not send one message. They answer, change their mind, ask something back.
 
 **So a second AI plays the customers.** It gets the situation from a sample chat, what this customer wants, and a manner of writing. It never sees our code or the sentences of the sample. It answers our agent in its own words until it has what it wants, or gives up.
+
+**And the rules have to pass alone.** The AI company can be down, and our credit can run out. It did, in the middle of our own test.
 
 ## The judge
 
@@ -63,6 +67,28 @@ The first run was on 26 December 2026. `gpt-6.1-terra` played the customers with
 - When the agent has repeated a question four times without any progress, a person takes over.
 
 All 169 chats are now part of our tests, and pass. That is no new accuracy figure: it is like repeating an exam after seeing the answers. The honest number stays 96% until new customers are played, with `pnpm eval:customers --run 2`.
+
+## With the AI switched off
+
+On 26 December 2026 we wrote 289 chats in the style of the samples, but with other sentences, and played them with the rules alone. The customer's words are fixed, so one question too many already ends a chat wrong.
+
+| First run | All | English | Hinglish | Hindi | Tamil |
+| --- | --- | --- | --- | --- | --- |
+| First set | 96 of 112 (86%) | 28 of 32 | 24 of 30 | 22 of 25 | 22 of 25 |
+| Second set | 159 of 177 (90%) | 51 of 58 | 42 of 45 | 34 of 36 | 32 of 38 |
+
+**The 34 others:**
+
+- 10 times the agent offered another time than the customer had asked for ("between 4 and 6", "in the first half"). It named the time, and the written customer said yes to it.
+- 2 times it did not hear that they want to pay online, and offered a slot.
+- 2 times it missed a STOP in unusual words.
+- 20 times it did nothing wrong, but also not enough: it asked again (17), or saved the address with a word too many (3).
+
+**A yes that is none.** While we repaired these, we found something worse. "Please correct my address" was read as a yes, because of the word "correct". So we wrote [276 sentences](../evals/yes-or-not.ts) that have a yes-word in them and agree to nothing: "How do I confirm?", "I will confirm", "OK if it is free", "theek karo" (put it right). **137 of them would have booked a delivery.** The AI would not have saved us, because it is only asked when the rules do not know a word, and here they knew them all.
+
+Now a yes inside a question is no yes, "I will confirm" means later, and "if" is no harmless word any more. [A test](../tests/unit/no-wrong-yes.test.ts) says all 276 sentences to each of the four questions that a yes can answer: nothing may change. The same test holds 514 ways to say yes. 506 are understood at once (375 before), and the other eight are asked again on purpose.
+
+All of this is repaired and tested on every change, so 88% is the honest number, and not the 100% of today.
 
 ## Single messages that it had never seen
 

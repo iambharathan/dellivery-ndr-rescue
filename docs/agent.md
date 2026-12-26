@@ -58,6 +58,8 @@ Reading and deciding (`src/agent`) use no database, no network and no clock of t
 
 The text of a question is written from the same data that a "yes" will send. What the customer reads and what gets booked cannot differ. And half a yes is no yes: "yes, but in the evening", a yes with another date, or a yes next to a single word that nobody understood makes the agent ask again. Whoever then says yes a second time means it, and that counts, unless it contradicts the offer.
 
+A yes-word alone is no yes either. "How do I confirm?" asks, "I will confirm" means later, and "please correct my address" is the opposite. [276 such sentences](accuracy.md#with-the-ai-switched-off) are tested on every change, and none may change anything in the TMS.
+
 ## The two readers
 
 The rules know the words people use most, in four languages. They are free, instant and always give the same answer. In the 300 sample chats they needed help with 83 of 499 messages.
@@ -170,6 +172,7 @@ It is written in the language the TMS has on file. If there is none, the agent u
 | 169 whole chats with customers who are played by a second AI, each with their own wish and manner | 162 (96%) |
 | 451 single messages that it had never seen, a quarter of them written to trick it | 411 (91%) |
 | A change in the TMS that nobody wanted, in all these chats | 0 |
+| 289 chats of our own, with the AI switched off | 255 (88%), and [12 wrong bookings](accuracy.md#with-the-ai-switched-off) |
 
 How we test, what went wrong and what a rescue costs: [How good is it, and what does it cost?](accuracy.md)
 

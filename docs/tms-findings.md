@@ -56,7 +56,9 @@ Loading all 1,970 open parcels took 110 seconds and stored each one once. A seco
 
 ## Only in the sandbox
 
-New test parcels (`POST /v1/sandbox/ndr`) all get the same phone number, address and courier remark, whatever the reason. If STOP blocked the phone number in test runs, one customer saying STOP would silence every other test. So in a test run STOP covers that parcel only. For our own customers it will cover the phone number, before we send the first message on our own.
+**When it cannot save.** On 26 December 2026, around 3 PM, the sandbox answered every new change with 500, however often we tried: bookings, and new test parcels too. Reading still worked, and so did its checks (a Sunday was refused as always), and an old booking sent again with its old key got its old answer. So it could no longer save. Our agent promises nothing in such an hour, and finishes the job later. But the console said nothing about it, because half of our calls were answered. Now it raises an alarm for changes alone.
+
+New test parcels (`POST /v1/sandbox/ndr`) all get the same phone number, address and courier remark, whatever the reason. If STOP blocked the phone number in test runs, one customer saying STOP would silence every other test. So in a test run STOP covers that parcel only. For our own customers it covers the phone number.
 
 ## Not tested
 

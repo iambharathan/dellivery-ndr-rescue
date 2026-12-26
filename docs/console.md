@@ -10,7 +10,7 @@ The desk works together with the agent. People see every conversation while it h
 
 **The full timeline** of a parcel has everything: the failed attempt, each message, each call to the TMS with its reply or its silence, and every click of the team.
 
-**The numbers** are explained [below](#how-we-count). **Accuracy** shows how often the agent gets it right in our tests, with the chats that went wrong, see [the accuracy report](accuracy.md). **Brands** has the [settings per brand](#settings-per-brand).
+**The numbers** are explained [below](#how-we-count). **Accuracy** shows how often the agent gets it right in our tests, with the chats that went wrong, see [the accuracy report](accuracy.md). **Brands** has the [settings per brand](#settings-per-brand). **Health** says [whether everything is running](#is-everything-running).
 
 ## Taking over
 
@@ -56,6 +56,22 @@ The page looks like WhatsApp. A real WhatsApp number needs message templates tha
 - **Not too many.** Thirty messages in ten minutes for one parcel.
 
 **Be the customer.** The start page makes a fresh parcel in the TMS sandbox whose delivery has just failed. The visitor answers the agent on the phone and sees the timeline beside it.
+
+## Is everything running?
+
+The site works alone for weeks, so it has to say when a part of it stops. A red line then stands on every page of the console, and it comes by itself on pages that are open:
+
+| When | The red line says |
+| --- | --- |
+| The background job has not run for 5 minutes | Nobody new is contacted, and nobody is reminded |
+| The TMS has not answered the last 10 calls | We go on trying, and customers read "not confirmed yet" |
+| The TMS answers questions, but our last 10 attempts to change something have failed | The same. This happened to the sandbox on 26 December 2026 |
+| The TMS no longer accepts our key | We cannot see new failed deliveries or change anything |
+| A change has waited for the TMS for 30 minutes | How many there are |
+
+If the AI does not answer, there is only a note on the page "Health", because the agent can work without it. The page also counts the last 24 hours: how often the job ran and what it did, how many calls the TMS answered, and how many lost replies we found on the parcel.
+
+**For machines:** `/api/health` answers with the code 503 when the database is gone or the background job has stopped. An uptime service can watch it and call somebody. We have not connected one yet.
 
 ## Live, and still cheap
 

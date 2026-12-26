@@ -2,9 +2,10 @@
 
 When a cash-on-delivery parcel cannot be delivered, someone has to reach the customer before it is sent back. This app does that over chat, in English, Hinglish, Hindi and Tamil: it agrees on a new slot, a corrected address or a switch to prepaid, and writes the result back to the delivery system (the TMS) **exactly once**, even when the TMS loses its reply.
 
-Built for the India AI Open, Round 2, Forward Deployed Engineer track. **Work in progress:** phases 1 to 5 of 6 are built, see the status below.
+Built for the India AI Open, Round 2, Forward Deployed Engineer track.
 
 - [Discovery note](docs/discovery.md): users, today's process, success metrics, scope and risks, on two pages
+- [Architecture](ARCHITECTURE.md): the parts, the data model, what happens when something breaks, and the trade-offs
 - [What the TMS sandbox really does](docs/tms-findings.md): what we measured, and how the code deals with it
 - [How the conversation agent works](docs/agent.md): an example chat, the rules, and what the AI gets to see
 - [How good is it, and what does it cost?](docs/accuracy.md): the tests, what went wrong in them, and rupees per rescued parcel
@@ -15,7 +16,7 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track. **Work in
 - **Site:** https://dellivery-rescue.vercel.app. On the start page you can be the customer: choose what went wrong and a language, and answer the agent on a phone, with the timeline beside it
 - **Console:** [log in](https://dellivery-rescue.vercel.app/login) with the username `reviewer` and the password `tKAjguKqlRkZ`
 - **Test hooks:** switched on, see [below](#the-test-hooks)
-- **Health:** https://dellivery-rescue.vercel.app/api/health also says which commit is running
+- **Health:** https://dellivery-rescue.vercel.app/api/health says whether the background job runs, and which commit is live. The console has a page "Health" with more
 
 ## Feature status
 
@@ -25,7 +26,7 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track. **Work in
 | M2 | TMS client: retries, rate limit, pagination, writes that never happen twice | Done |
 | M3 | Conversation agent in four languages: rules first, an AI model for what they cannot read, one reminder when nobody answers | Done |
 | M4 | Write-back and timeline per parcel | Done |
-| M5 | Ops console: live list with filters, conversations, human takeover, numbers. And a WhatsApp-style page for the customer | Done |
+| M5 | Ops console: live list with filters, conversations, human takeover, numbers, an alarm when something stops. And a WhatsApp-style page for the customer | Done |
 | M6 | Safety: names, phone numbers and addresses are hidden from the AI and from the logs, no promises about money, STOP for the whole phone number | Done |
 | G1 | Accuracy report and cost per rescue, [both explained here](docs/accuracy.md) and shown in the console | Done |
 | G2 | [Settings per brand](docs/console.md#settings-per-brand): tone, what the agent may change alone, languages | Done |
@@ -132,7 +133,8 @@ It runs on the free plans of [Supabase](https://supabase.com) (Postgres) and [Ve
 | 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 2 code, tests and documents: agent, test hooks, timeline. Created the Supabase and Vercel projects through their connectors, launched the site and tested it | The start of phase 2, and to go live before phase 3. I made the commits and pushes, and pasted the passwords and secrets myself |
 | 25 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 3 code, tests and documents: AI reader, masking, reminder, STOP by phone number, limit on wrong passwords. Labelled the messages of both exams | OpenAI as the AI company, with my own key, and the start of phase 3 |
 | 25 and 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 4 code, tests and documents: console, takeover, numbers, the customer's phone page. Found and fixed mistakes in the browser | The start of phase 4, and to go on without me overnight |
-| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 5 code, tests and documents: accuracy report, cost per rescue, settings per brand. Fixed the mistakes that the played customers had shown | To carry out the rest of the plan overnight, without me |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote the phase 5 code, tests and documents: accuracy report, cost per rescue, settings per brand. Fixed the mistakes that the played customers had shown. Wrote ARCHITECTURE.md (phase 6) | To carry out the rest of the plan overnight, without me |
+| 26 Dec 2026 | Claude Code (Opus 5.6) | Wrote 289 chats and 790 short sentences of our own to test the agent without the AI, repaired what went wrong, and added the health page | OpenAI credit is only for the product and for tests that need it, and not for writing test data |
 | 25 and 26 Dec 2026 | OpenAI models, called by scripts of Claude Code | `gpt-6-luna` and `gpt-6.1-terra` listed everyday words, wrote made-up chats to collect more of them, and checked the list for names. It says which words may pass the masking. `gpt-6.2-sol` wrote the messages of the exams. `gpt-6.1-terra` played the customers of whole chats. No customer data was used | |
 
 **Inside the product,** OpenAI's `gpt-6-luna` reads the messages that our own rules cannot. It sees no names, phone numbers or addresses, it writes nothing to customers, and it cannot change anything in the TMS. See [the two readers](docs/agent.md#the-two-readers).
